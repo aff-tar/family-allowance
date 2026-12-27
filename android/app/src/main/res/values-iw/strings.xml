@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">דמי כיס משפחתיים</string>
+    <string name="sign_in_title">ניהול דמי כיס משפחתיים</string>
+    <string name="sign_in_subtitle">ניהול דמי כיס פרטי ומאובטח המבוסס ישירות על גיליון Google Sheets משותף.</string>
+    <string name="sign_in_google">כניסה עם Google</string>
+    <string name="sign_out">התנתקות</string>
+    <string name="signed_in_as">מחובר כ-%1$s</string>
+
+    <string name="link_sheet_title">חיבור גיליון משפחתי</string>
+    <string name="create_new_sheet">יצירת גיליון משפחתי חדש</string>
+    <string name="create_new_sheet_hint">יוצר גיליון Google Sheets חדש ב-Drive שלך עבור המשפחה.</string>
+    <string name="link_existing_sheet">חיבור גיליון קיים</string>
+    <string name="sheet_url_or_id_label">קישור Google Sheets או מזהה גיליון</string>
+    <string name="connect_sheet">חיבור</string>
+    <string name="scan_qr_code">סריקת קוד QR מהורה</string>
+    <string name="import_config_json">ייבוא family-config.json</string>
+
+    <string name="access_denied_title">אין עדיין הרשאת גישה</string>
+    <string name="access_denied_body">כתובת האימייל שלך (%1$s) עדיין לא מופיעה או משותפת בגיליון המשפחתי. יש לבקש מהורה להוסיף את האימייל שלך באפליקציה ולשתף את הגיליון (עריכה להורים, צפייה לילדים).</string>
+    <string name="retry">ניסיון חוזר</string>
+    <string name="change_sheet">חיבור גיליון אחר</string>
+
+    <string name="wizard_title">אתחול גיליון משפחתי</string>
+    <string name="wizard_step_1">1. מטבע ולוח זמנים</string>
+    <string name="wizard_step_2">2. הורים</string>
+    <string name="wizard_step_3">3. ילדים</string>
+    <string name="wizard_step_4">4. הגדרת הפקדה שבועית</string>
+    <string name="currency_code_label">קוד מטבע (למשל ILS, USD)</string>
+    <string name="currency_symbol_label">סמל מטבע (למשל ₪, $)</string>
+    <string name="timezone_label">אזור זמן</string>
+    <string name="trigger_hour_label">שעת הרצה יומית (0–23)</string>
+    <string name="add_parent">הוספת הורה</string>
+    <string name="add_child">הוספת ילד/ה</string>
+    <string name="initial_balance_label">יתרה התחלתית</string>
+    <string name="weekly_amount_label">דמי כיס שבועיים</string>
+    <string name="weekly_day_label">יום הפקדה שבועי</string>
+    <string name="weekly_enabled_label">הפקדה אוטומטית פעילה</string>
+    <string name="choose_photo">בחירת תמונה</string>
+    <string name="initialize_sheet_btn">אתחול גיליון</string>
+    <string name="next">הבא</string>
+    <string name="back">חזרה</string>
+    <string name="apps_script_guide_title">סיום הגדרת ההפקדה השבועית</string>
+    <string name="apps_script_guide_body">פתחו את הגיליון -> הרחבות -> Apps Script, הדביקו את הקוד מ-backend/WeeklyAllowance.gs והריצו פעם אחת את installDailyTrigger().</string>
+    <string name="continue_to_dashboard">המשך למסך הראשי</string>
+
+    <string name="dashboard_title">דמי כיס משפחתיים</string>
+    <string name="total_family_balance">סך יתרה משפחתית</string>
+    <string name="deposit_action">הפקדה</string>
+    <string name="spend_action">הוצאה</string>
+    <string name="show_archived">הצגת ילדים בארכיון</string>
+    <string name="archived_badge">בארכיון</string>
+    <string name="weekly_badge">שבועי: %1$s (%2$s)</string>
+    <string name="weekly_off">הפקדה שבועית כבויה</string>
+    <string name="open_sheet">פתיחת גיליון</string>
+    <string name="settings">הגדרות</string>
+    <string name="refresh">רענון</string>
+
+    <string name="tab_transactions">תנועות</string>
+    <string name="tab_monthly_summary">סיכום חודשי</string>
+    <string name="filter_all_types">הכל</string>
+    <string name="filter_deposits">הפקדות</string>
+    <string name="filter_spends">הוצאות</string>
+    <string name="filter_all_months">כל החודשים</string>
+    <string name="no_transactions">אין תנועות התואמות לסינון הנוכחי.</string>
+
+    <string name="tx_type_initial">יתרה התחלתית</string>
+    <string name="tx_type_auto_weekly">דמי כיס שבועיים</string>
+    <string name="tx_type_deposit">הפקדה</string>
+    <string name="tx_type_spend">הוצאה</string>
+
+    <string name="monthly_deposits">הפקדות</string>
+    <string name="monthly_spend">סך הוצאות</string>
+    <string name="monthly_net">שינוי נטו</string>
+    <string name="no_spend_this_month">לא נרשמו הוצאות בחודש זה.</string>
+    <string name="category_custom">מותאם אישית</string>
+    <string name="category_deactivated_suffix">(לא פעיל)</string>
+
+    <string name="add_deposit_title">הוספת הפקדה עבור %1$s</string>
+    <string name="add_spend_title">רישום הוצאה עבור %1$s</string>
+    <string name="edit_tx_title">עריכת תנועה</string>
+    <string name="amount_label">סכום</string>
+    <string name="description_label">תיאור</string>
+    <string name="note_optional_label">הערה (רשות)</string>
+    <string name="custom_reason_label">תיאור מותאם אישית</string>
+    <string name="category_label">קטגוריה</string>
+    <string name="negative_balance_warning">שימו לב: הוצאה זו תביא את היתרה של %1$s ל-%2$s (יתרה שלילית).</string>
+    <string name="save">שמירה</string>
+    <string name="cancel">ביטול</string>
+    <string name="delete_tx">מחיקת תנועה</string>
+    <string name="confirm_delete_tx">למחוק תנועה זו? היתרות יחושבו מחדש באופן מיידי.</string>
+
+    <string name="settings_title">הגדרות משפחה</string>
+    <string name="section_parents">הורים (עורכים)</string>
+    <string name="section_children">ילדים (צופים)</string>
+    <string name="section_categories">קטגוריות הוצאה</string>
+    <string name="section_currency">מטבע</string>
+    <string name="section_language">שפה</string>
+    <string name="section_share">שיתוף קישור משפחתי</string>
+    <string name="sharing_reminder">זכרו להעניק או להסיר הרשאות גישה גם ישירות ב-Google Sheets (הורים = עריכה, ילדים = צפייה).</string>
+    <string name="open_sheet_share">פתיחת גיליון לשיתוף</string>
+    <string name="name_label">שם</string>
+    <string name="email_label">כתובת Google</string>
+    <string name="label_en_label">תווית באנגלית</string>
+    <string name="label_he_label">תווית בעברית</string>
+    <string name="add_category">הוספת קטגוריה</string>
+    <string name="archive_child">העברה לארכיון</string>
+    <string name="restore_child">שחזור</string>
+    <string name="remove_parent">הסרה</string>
+    <string name="show_qr_code">הצגת קוד QR לשיתוף</string>
+    <string name="export_config_json">ייצוא family-config.json</string>
+    <string name="copy_sheet_id">העתקת מזהה גיליון</string>
+    <string name="copied_to_clipboard">הועתק ללוח</string>
+
+    <string name="lang_system">לפי שפת המערכת</string>
+    <string name="lang_english">English (אנגלית)</string>
+    <string name="lang_hebrew">עברית</string>
+
+    <string name="day_sun">א׳</string>
+    <string name="day_mon">ב׳</string>
+    <string name="day_tue">ג׳</string>
+    <string name="day_wed">ד׳</string>
+    <string name="day_thu">ה׳</string>
+    <string name="day_fri">ו׳</string>
+    <string name="day_sat">ש׳</string>
+
+    <string name="error_invalid_amount">יש להזין סכום מספרי חיובי.</string>
+    <string name="error_invalid_email">יש להזין כתובת אימייל תקינה.</string>
+    <string name="error_concurrency_conflict">הורה אחר עדכן רשומה זו. הנתונים רועננו — יש לבדוק ולנסות שוב.</string>
+    <string name="error_read_only_child">חשבונות ילדים הם לקריאה בלבד.</string>
+    <string name="error_permission_denied">אין הרשאה לגיליון Google Sheets. בקשו מהורה לשתף את הגיליון.</string>
+    <string name="error_generic">אירעה שגיאה: %1$s</string>
+</resources>

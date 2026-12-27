@@ -1,0 +1,12 @@
+{
+  "name": "family-allowance-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unit tests for the minimal bound Google Apps Script weekly allowance trigger.",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8"
+  }
+}

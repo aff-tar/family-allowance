@@ -1,0 +1,28 @@
+# Secrets and local environment overrides (NEVER commit)
+.env
+local.properties
+*.jks
+*.keystore
+family-config.json
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/.kotlin/
+android/**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Node / Backend tests
+backend/node_modules/
+backend/coverage/
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+.vscode/

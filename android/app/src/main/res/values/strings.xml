@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Family Allowance</string>
+    <string name="sign_in_title">Family Allowance Manager</string>
+    <string name="sign_in_subtitle">Privacy-preserving family allowance backed by your own Google Sheet.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="signed_in_as">Signed in as %1$s</string>
+
+    <string name="link_sheet_title">Connect Family Sheet</string>
+    <string name="create_new_sheet">Create New Family Sheet</string>
+    <string name="create_new_sheet_hint">Creates a fresh Google Sheet in your Drive for your family.</string>
+    <string name="link_existing_sheet">Link Existing Sheet</string>
+    <string name="sheet_url_or_id_label">Google Sheets URL or Spreadsheet ID</string>
+    <string name="connect_sheet">Connect</string>
+    <string name="scan_qr_code">Scan Parent QR Code</string>
+    <string name="import_config_json">Import family-config.json</string>
+
+    <string name="access_denied_title">Access Not Granted Yet</string>
+    <string name="access_denied_body">Your email (%1$s) is not yet listed or shared on this family Google Sheet. Ask a parent to add your email in the app and share the Google Sheet with you (Editor for parents, Viewer for children).</string>
+    <string name="retry">Retry</string>
+    <string name="change_sheet">Link Another Sheet</string>
+
+    <string name="wizard_title">Initialize Family Sheet</string>
+    <string name="wizard_step_1">1. Currency &amp; Schedule</string>
+    <string name="wizard_step_2">2. Parents</string>
+    <string name="wizard_step_3">3. Children</string>
+    <string name="wizard_step_4">4. Weekly Trigger Setup</string>
+    <string name="currency_code_label">Currency Code (e.g. ILS, USD)</string>
+    <string name="currency_symbol_label">Currency Symbol (e.g. ₪, $)</string>
+    <string name="timezone_label">Timezone</string>
+    <string name="trigger_hour_label">Daily Trigger Hour (0–23)</string>
+    <string name="add_parent">Add Parent</string>
+    <string name="add_child">Add Child</string>
+    <string name="initial_balance_label">Initial Balance</string>
+    <string name="weekly_amount_label">Weekly Allowance</string>
+    <string name="weekly_day_label">Weekly Deposit Day</string>
+    <string name="weekly_enabled_label">Auto-deposit enabled</string>
+    <string name="choose_photo">Choose Photo</string>
+    <string name="initialize_sheet_btn">Initialize Sheet</string>
+    <string name="next">Next</string>
+    <string name="back">Back</string>
+    <string name="apps_script_guide_title">Finish Weekly Automation in Google Sheets</string>
+    <string name="apps_script_guide_body">Open your Google Sheet -> Extensions -> Apps Script, paste backend/WeeklyAllowance.gs from the repository, then run installDailyTrigger() once.</string>
+    <string name="continue_to_dashboard">Continue to Dashboard</string>
+
+    <string name="dashboard_title">Family Allowance</string>
+    <string name="total_family_balance">Total Family Balance</string>
+    <string name="deposit_action">Deposit</string>
+    <string name="spend_action">Spend</string>
+    <string name="show_archived">Show archived children</string>
+    <string name="archived_badge">Archived</string>
+    <string name="weekly_badge">Weekly: %1$s (%2$s)</string>
+    <string name="weekly_off">Weekly auto-deposit off</string>
+    <string name="open_sheet">Open Sheet</string>
+    <string name="settings">Settings</string>
+    <string name="refresh">Refresh</string>
+
+    <string name="tab_transactions">Transactions</string>
+    <string name="tab_monthly_summary">Monthly Summary</string>
+    <string name="filter_all_types">All</string>
+    <string name="filter_deposits">Deposits</string>
+    <string name="filter_spends">Spends</string>
+    <string name="filter_all_months">All Months</string>
+    <string name="no_transactions">No transactions match the current filter.</string>
+
+    <string name="tx_type_initial">Initial Balance</string>
+    <string name="tx_type_auto_weekly">Weekly Allowance</string>
+    <string name="tx_type_deposit">Deposit</string>
+    <string name="tx_type_spend">Spend</string>
+
+    <string name="monthly_deposits">Deposits</string>
+    <string name="monthly_spend">Total Spend</string>
+    <string name="monthly_net">Net Change</string>
+    <string name="no_spend_this_month">No spending recorded this month.</string>
+    <string name="category_custom">Custom</string>
+    <string name="category_deactivated_suffix">(inactive)</string>
+
+    <string name="add_deposit_title">Add Deposit for %1$s</string>
+    <string name="add_spend_title">Record Spend for %1$s</string>
+    <string name="edit_tx_title">Edit Transaction</string>
+    <string name="amount_label">Amount</string>
+    <string name="description_label">Description</string>
+    <string name="note_optional_label">Note (optional)</string>
+    <string name="custom_reason_label">Custom description</string>
+    <string name="category_label">Category</string>
+    <string name="negative_balance_warning">Heads up: this spend will bring %1$s\'s balance to %2$s (negative).</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete_tx">Delete Transaction</string>
+    <string name="confirm_delete_tx">Soft-delete this transaction? Balances will recalculate immediately.</string>
+
+    <string name="settings_title">Family Settings</string>
+    <string name="section_parents">Parents (Editors)</string>
+    <string name="section_children">Children (Viewers)</string>
+    <string name="section_categories">Spend Categories</string>
+    <string name="section_currency">Currency</string>
+    <string name="section_language">Language</string>
+    <string name="section_share">Share Family Link</string>
+    <string name="sharing_reminder">Remember to also grant or revoke access directly in Google Sheets (Parents = Editor, Children = Viewer).</string>
+    <string name="open_sheet_share">Open Sheet to Share</string>
+    <string name="name_label">Name</string>
+    <string name="email_label">Google Email</string>
+    <string name="label_en_label">English Label</string>
+    <string name="label_he_label">Hebrew Label</string>
+    <string name="add_category">Add Category</string>
+    <string name="archive_child">Archive</string>
+    <string name="restore_child">Restore</string>
+    <string name="remove_parent">Remove</string>
+    <string name="show_qr_code">Show Link QR Code</string>
+    <string name="export_config_json">Export family-config.json</string>
+    <string name="copy_sheet_id">Copy Sheet ID</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
+
+    <string name="lang_system">Follow system language</string>
+    <string name="lang_english">English</string>
+    <string name="lang_hebrew">עברית (Hebrew)</string>
+
+    <string name="day_sun">Sun</string>
+    <string name="day_mon">Mon</string>
+    <string name="day_tue">Tue</string>
+    <string name="day_wed">Wed</string>
+    <string name="day_thu">Thu</string>
+    <string name="day_fri">Fri</string>
+    <string name="day_sat">Sat</string>
+
+    <string name="error_invalid_amount">Enter a positive numeric amount.</string>
+    <string name="error_invalid_email">Enter a valid email address.</string>
+    <string name="error_concurrency_conflict">Another parent updated this item. Data has been refreshed—please review and try again.</string>
+    <string name="error_read_only_child">Child accounts are read-only.</string>
+    <string name="error_permission_denied">Google Sheet permission denied. Ask a parent to share the Sheet with you.</string>
+    <string name="error_generic">Something went wrong: %1$s</string>
+</resources>
