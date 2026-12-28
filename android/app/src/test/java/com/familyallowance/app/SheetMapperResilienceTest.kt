@@ -1,6 +1,9 @@
 package com.familyallowance.app
 
 import com.familyallowance.app.data.sheet.SheetMapper
+import com.familyallowance.app.domain.model.ChildMember
+import com.familyallowance.app.domain.model.ChildStatus
+import com.familyallowance.app.domain.model.SpendCategory
 import com.familyallowance.app.domain.model.TransactionType
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -56,5 +59,69 @@ class SheetMapperResilienceTest {
         assertEquals("tx-serial", serialDeposit.txId)
         assertEquals(BigDecimal("100.00"), serialDeposit.signedAmount)
         assertTrue(serialDeposit.monthKey.matches(Regex("\\d{4}-\\d{2}")))
+    }
+
+    @Test
+    fun resolvesAiWrittenChildNamesLocalizedCategoriesAndTypeAliases() {
+        val children = listOf(
+            ChildMember("c_abc123", "Child One", "c1@example.com", BigDecimal("40"), 7, true, false, ChildStatus.ACTIVE, "", ""),
+        )
+        val categories = listOf(
+            SpendCategory("cat1", "cash", "Cash", "מזומן", isActive = true, sortOrder = 1, updatedAt = ""),
+            SpendCategory("cat2", "digital_goods", "Digital Goods", "מוצרים דיגיטליים", isActive = true, sortOrder = 2, updatedAt = ""),
+        )
+        val rows = listOf(
+            listOf(JsonPrimitive("tx_id")), // header
+            listOf(
+                JsonPrimitive("ai-1"),
+                JsonPrimitive("2026-12-28T10:00:00+02:00"),
+                JsonPrimitive("2026-12"),
+                JsonPrimitive("child one"),
+                JsonPrimitive("expense"),
+                JsonPrimitive(15.0),
+                JsonPrimitive(""),
+                JsonPrimitive("מזומן"),
+                JsonPrimitive("Snacks"),
+            ),
+            listOf(
+                JsonPrimitive("ai-2"),
+                JsonPrimitive("2026-12-28T11:00:00+02:00"),
+                JsonPrimitive("2026-12"),
+                JsonPrimitive("Child One"),
+                JsonPrimitive("PURCHASE"),
+                JsonPrimitive(30.0),
+                JsonPrimitive(""),
+                JsonPrimitive("Digital Goods"),
+                JsonPrimitive("Game"),
+            ),
+            listOf(
+                JsonPrimitive("ai-3"),
+                JsonPrimitive("2026-12-28T12:00:00+02:00"),
+                JsonPrimitive("2026-12"),
+                JsonPrimitive("c_abc123"),
+                JsonPrimitive("credit"),
+                JsonPrimitive(50.0),
+                JsonPrimitive(""),
+                JsonPrimitive(""),
+                JsonPrimitive("Bonus"),
+            ),
+        )
+
+        val parsed = SheetMapper.parseTransactions(rows, "Asia/Jerusalem", children, categories)
+        assertEquals(3, parsed.size)
+
+        assertEquals("c_abc123", parsed[0].childId)
+        assertEquals(TransactionType.SPEND, parsed[0].type)
+        assertEquals("cash", parsed[0].categoryCode)
+        assertEquals(BigDecimal("-15.00"), parsed[0].signedAmount)
+
+        assertEquals("c_abc123", parsed[1].childId)
+        assertEquals(TransactionType.SPEND, parsed[1].type)
+        assertEquals("digital_goods", parsed[1].categoryCode)
+        assertEquals(BigDecimal("-30.00"), parsed[1].signedAmount)
+
+        assertEquals("c_abc123", parsed[2].childId)
+        assertEquals(TransactionType.DEPOSIT, parsed[2].type)
+        assertEquals(BigDecimal("50.00"), parsed[2].signedAmount)
     }
 }

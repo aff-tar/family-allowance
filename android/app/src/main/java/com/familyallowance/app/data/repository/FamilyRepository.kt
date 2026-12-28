@@ -90,6 +90,8 @@ class FamilyRepository(
         val transactions = SheetMapper.parseTransactions(
             rows = ranges.getOrNull(5)?.values.orEmpty(),
             timezone = settings.timezone,
+            children = children,
+            categories = categories,
         )
 
         val role = RoleResolver.resolve(signedInEmail, parents, children)

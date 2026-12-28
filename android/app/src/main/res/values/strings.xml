@@ -95,6 +95,9 @@
     <string name="section_categories">Spend Categories</string>
     <string name="section_currency">Currency</string>
     <string name="section_language">Language</string>
+    <string name="section_ai_assistant">AI Assistant (Instinct)</string>
+    <string name="ai_assistant_hint">Connect Google Sheets in Instinct using your parent Google account, then copy and paste these instructions so it can record deposits and spends on your behalf.</string>
+    <string name="copy_ai_assistant_prompt">Copy AI Assistant Instructions</string>
     <string name="section_share">Share Family Link</string>
     <string name="sharing_reminder">Remember to also grant or revoke access directly in Google Sheets (Parents = Editor, Children = Viewer).</string>
     <string name="open_sheet_share">Open Sheet to Share</string>

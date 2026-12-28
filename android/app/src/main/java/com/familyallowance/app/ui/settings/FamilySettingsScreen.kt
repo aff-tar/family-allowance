@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.familyallowance.app.BuildConfig
 import com.familyallowance.app.R
+import com.familyallowance.app.data.local.AiAssistantPromptBuilder
 import com.familyallowance.app.data.local.AppLanguage
 import com.familyallowance.app.data.local.FamilyConfigPort
 import com.familyallowance.app.domain.math.MoneyFormatter
@@ -349,6 +350,30 @@ fun FamilySettingsScreen(
                                 onClick = { onChangeLanguage(AppLanguage.HEBREW) },
                                 label = { Text(stringResource(R.string.lang_hebrew)) },
                             )
+                        }
+                    }
+                }
+            }
+
+            // AI Assistant (Instinct)
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.section_ai_assistant), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.ai_assistant_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val prompt = AiAssistantPromptBuilder.buildPrompt(snapshot)
+                                cm.setPrimaryClip(ClipData.newPlainText("Instinct AI Instructions", prompt))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.copy_ai_assistant_prompt))
                         }
                     }
                 }

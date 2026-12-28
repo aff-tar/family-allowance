@@ -189,14 +189,36 @@ object SheetMapper {
     fun parseTransactions(
         rows: List<List<JsonElement>>,
         timezone: String,
+        children: List<ChildMember> = emptyList(),
+        categories: List<SpendCategory> = emptyList(),
     ): List<AllowanceTransaction> {
         val zoneId = runCatching { ZoneId.of(timezone) }.getOrElse { ZoneId.of("Asia/Jerusalem") }
+        val childIdsExact = children.map { it.childId }.toSet()
+        val childIdByName = children
+            .filter { it.name.isNotBlank() }
+            .associate { it.name.trim().lowercase() to it.childId }
+
+        val categoryCodeByAlias = buildMap<String, String> {
+            categories.forEach { cat ->
+                val canonical = cat.code.trim().lowercase()
+                if (canonical.isNotEmpty()) {
+                    put(canonical, canonical)
+                    if (cat.labelEn.isNotBlank()) put(cat.labelEn.trim().lowercase(), canonical)
+                    if (cat.labelHe.isNotBlank()) put(cat.labelHe.trim().lowercase(), canonical)
+                }
+            }
+        }
+
         val list = mutableListOf<AllowanceTransaction>()
 
         for (i in 1 until rows.size) {
             val row = rows[i]
-            val childId = row.getOrNull(3).asString().trim()
-            if (childId.isEmpty()) continue
+            val rawChildRef = row.getOrNull(3).asString().trim()
+            if (rawChildRef.isEmpty()) continue
+            val childId = when {
+                rawChildRef in childIdsExact -> rawChildRef
+                else -> childIdByName[rawChildRef.lowercase()] ?: rawChildRef
+            }
 
             val rawTxId = row.getOrNull(0).asString().trim()
             val isSyntheticId = rawTxId.isEmpty()
@@ -217,6 +239,13 @@ object SheetMapper {
             val signedAmount = (rawSigned ?: if (type.isCredit) amount else amount.negate())
                 .setScale(2, RoundingMode.HALF_UP)
 
+            val rawCategory = row.getOrNull(7).asString().trim().lowercase()
+            val categoryCode = if (type == TransactionType.SPEND && rawCategory.isNotEmpty()) {
+                categoryCodeByAlias[rawCategory] ?: rawCategory
+            } else {
+                rawCategory
+            }
+
             list.add(
                 AllowanceTransaction(
                     txId = txId,
@@ -226,7 +255,7 @@ object SheetMapper {
                     type = type,
                     amount = amount,
                     signedAmount = signedAmount,
-                    categoryCode = row.getOrNull(7).asString().trim().lowercase(),
+                    categoryCode = categoryCode,
                     description = row.getOrNull(8).asString().trim(),
                     actorEmail = row.getOrNull(9).asString().trim().lowercase(),
                     idempotencyKey = row.getOrNull(10).asString().trim(),

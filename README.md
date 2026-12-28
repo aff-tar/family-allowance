@@ -16,6 +16,7 @@ Open-source, privacy-preserving native Android application for managing child al
 - `android/` — Native Kotlin + Jetpack Compose (Material 3) Android app + unit/Robolectric/Compose tests.
 - `backend/` — Bound Google Apps Script (`WeeklyAllowance.gs`) + Vitest unit tests.
 - `docs/SETUP.md` — Complete setup guide (Google Cloud OAuth, Sheet sharing, Apps Script trigger, secrets & release signing).
+- `docs/AI_ASSISTANT.md` — 2-step guide for connecting Instinct AI directly via Google Sheets.
 - `scripts/` — Sanitization guard (`check-sanitization.sh`) and private Drive secrets backup helper (`backup-private-secrets.sh`).
 - `.github/workflows/release.yml` — CI verification and signed GitHub Releases pipeline.
 

@@ -43,8 +43,8 @@ enum class TransactionType(val isCredit: Boolean) {
             when (raw?.trim()?.uppercase()) {
                 "INITIAL" -> INITIAL
                 "AUTO_WEEKLY" -> AUTO_WEEKLY
-                "DEPOSIT" -> DEPOSIT
-                "SPEND" -> SPEND
+                "DEPOSIT", "CREDIT", "ADD" -> DEPOSIT
+                "SPEND", "EXPENSE", "DEBIT", "PURCHASE" -> SPEND
                 else -> DEPOSIT
             }
     }

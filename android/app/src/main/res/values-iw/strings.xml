@@ -95,6 +95,9 @@
     <string name="section_categories">קטגוריות הוצאה</string>
     <string name="section_currency">מטבע</string>
     <string name="section_language">שפה</string>
+    <string name="section_ai_assistant">עוזר AI (Instinct)</string>
+    <string name="ai_assistant_hint">חברו את Google Sheets ב-Instinct עם חשבון ההורה שלכם, והדביקו את ההוראות האלה כדי שיוכל לרשום הפקדות והוצאות בשמכם.</string>
+    <string name="copy_ai_assistant_prompt">העתקת הוראות לעוזר AI</string>
     <string name="section_share">שיתוף קישור משפחתי</string>
     <string name="sharing_reminder">זכרו להעניק או להסיר הרשאות גישה גם ישירות ב-Google Sheets (הורים = עריכה, ילדים = צפייה).</string>
     <string name="open_sheet_share">פתיחת גיליון לשיתוף</string>
