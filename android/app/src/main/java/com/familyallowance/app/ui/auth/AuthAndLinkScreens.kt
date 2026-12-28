@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import com.familyallowance.app.R
 import com.familyallowance.app.data.local.FamilyConfigPort
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SignInScreen(
@@ -93,18 +97,26 @@ fun LinkOrCreateSheetScreen(
     onCreateNewSheet: () -> Unit,
     onLinkSheet: (String) -> Unit,
     onSignOut: () -> Unit,
+    onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var urlOrId by remember { mutableStateOf("") }
 
     val jsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            val raw = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
-            val sheetId = raw?.let { FamilyConfigPort.parseConfigJson(it) }
-            if (sheetId != null) {
-                onLinkSheet(sheetId)
+            scope.launch {
+                val sheetId = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        raw?.let { FamilyConfigPort.parseConfigJson(it) }
+                    }.getOrNull()
+                }
+                if (sheetId != null) {
+                    onLinkSheet(sheetId)
+                } else {
+                    onMessage("Could not read a valid spreadsheet ID from the selected JSON file.")
+                }
             }
         }
     }
@@ -176,6 +188,9 @@ fun LinkOrCreateSheetScreen(
                     .startScan()
                     .addOnSuccessListener { barcode ->
                         barcode.rawValue?.let(onLinkSheet)
+                    }
+                    .addOnFailureListener { err ->
+                        onMessage(err.message ?: "QR scanner failed.")
                     }
             },
             modifier = Modifier.fillMaxWidth(),

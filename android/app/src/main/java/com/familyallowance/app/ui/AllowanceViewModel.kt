@@ -21,13 +21,18 @@ import com.familyallowance.app.domain.model.SheetException
 import com.familyallowance.app.domain.model.SpendCategory
 import com.familyallowance.app.domain.model.UserRole
 import com.familyallowance.app.domain.usecase.FormValidator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed interface AppUiState {
     data object NeedsSignIn : AppUiState
@@ -54,6 +59,10 @@ class AllowanceViewModel(
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    private val sessionGeneration = AtomicInteger(0)
+    private val mutationMutex = Mutex()
+    private var activeLoadJob: Job? = null
+
     val language: StateFlow<AppLanguage> = sessionStore.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppLanguage.SYSTEM)
 
@@ -69,6 +78,7 @@ class AllowanceViewModel(
     }
 
     fun bootstrap() {
+        cancelActiveSessionWork()
         val session = sessionStore.getSession()
         if (session.email.isBlank()) {
             _uiState.value = AppUiState.NeedsSignIn
@@ -154,16 +164,35 @@ class AllowanceViewModel(
         }
     }
 
+    private fun cancelActiveSessionWork(): Int {
+        activeLoadJob?.cancel()
+        activeLoadJob = null
+        _isRefreshing.value = false
+        return sessionGeneration.incrementAndGet()
+    }
+
     fun completeInitialization(input: WizardInitInput) {
         val session = sessionStore.getSession()
         val sheetId = session.spreadsheetId
         if (session.email.isBlank() || sheetId.isBlank()) return
-        viewModelScope.launch {
+        val gen = cancelActiveSessionWork()
+        activeLoadJob = viewModelScope.launch {
             _uiState.value = AppUiState.Loading()
             try {
                 repository.initializeSpreadsheet(sheetId, session.email, input)
-                loadSnapshotInternal(session.email, session.displayName, sheetId)
+                if (gen != sessionGeneration.get()) return@launch
+                loadSnapshotInternal(gen, session.email, session.displayName, sheetId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SheetException.Unauthenticated) {
+                if (gen != sessionGeneration.get()) return@launch
+                _uiState.value = AppUiState.NeedsSignIn
+                _snackbarMessage.value = e.message
+            } catch (e: SheetException.Forbidden) {
+                if (gen != sessionGeneration.get()) return@launch
+                _uiState.value = AppUiState.AccessDenied(spreadsheetId = sheetId, email = session.email, details = e.message)
             } catch (e: Exception) {
+                if (gen != sessionGeneration.get()) return@launch
                 _uiState.value = AppUiState.NeedsInitialization(sheetId, session.email, session.displayName)
                 _snackbarMessage.value = e.message ?: "Initialization failed"
             }
@@ -173,38 +202,56 @@ class AllowanceViewModel(
     fun refresh() {
         val session = sessionStore.getSession()
         if (session.email.isBlank() || session.spreadsheetId.isBlank()) return
+        val gen = sessionGeneration.get()
         viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                loadSnapshotInternal(session.email, session.displayName, session.spreadsheetId, keepCurrentOnError = true)
-            } finally {
-                _isRefreshing.value = false
+            mutationMutex.withLock {
+                if (gen != sessionGeneration.get()) return@withLock
+                _isRefreshing.value = true
+                try {
+                    loadSnapshotInternal(gen, session.email, session.displayName, session.spreadsheetId, keepCurrentOnError = true)
+                } finally {
+                    if (gen == sessionGeneration.get()) _isRefreshing.value = false
+                }
             }
         }
     }
 
     private fun authorizeAndLoad(email: String, displayName: String, spreadsheetId: String) {
-        viewModelScope.launch {
+        val gen = cancelActiveSessionWork()
+        activeLoadJob = viewModelScope.launch {
             _uiState.value = AppUiState.Loading()
             try {
                 when (val auth = authManager.authorizeSheets(email)) {
-                    is SheetsAuthResult.NeedsConsent -> _uiState.value = AppUiState.NeedsConsent(auth.pendingIntent)
-                    is SheetsAuthResult.Authorized -> loadSnapshotInternal(email, displayName, spreadsheetId)
+                    is SheetsAuthResult.NeedsConsent -> {
+                        if (gen == sessionGeneration.get()) _uiState.value = AppUiState.NeedsConsent(auth.pendingIntent)
+                    }
+                    is SheetsAuthResult.Authorized -> loadSnapshotInternal(gen, email, displayName, spreadsheetId)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: SheetException.Forbidden) {
-                _uiState.value = AppUiState.AccessDenied(
-                    email = email,
-                    spreadsheetId = spreadsheetId,
-                    details = e.message,
-                )
+                if (gen == sessionGeneration.get()) {
+                    _uiState.value = AppUiState.AccessDenied(
+                        email = email,
+                        spreadsheetId = spreadsheetId,
+                        details = e.message,
+                    )
+                }
             } catch (e: Exception) {
-                _snackbarMessage.value = e.message ?: "Authorization failed"
-                _uiState.value = AppUiState.NeedsSheetLink
+                if (gen == sessionGeneration.get()) {
+                    _snackbarMessage.value = e.message ?: "Authorization failed"
+                    _uiState.value = AppUiState.AccessDenied(
+                        email = email,
+                        spreadsheetId = spreadsheetId,
+                        details = e.message,
+                    )
+                }
             }
         }
     }
 
     private suspend fun loadSnapshotInternal(
+        gen: Int,
         email: String,
         displayName: String,
         spreadsheetId: String,
@@ -212,19 +259,26 @@ class AllowanceViewModel(
     ) {
         try {
             val snapshot = repository.loadFamilySnapshot(spreadsheetId, email)
+            if (gen != sessionGeneration.get()) return
             if (snapshot.role is UserRole.Unauthorized) {
                 _uiState.value = AppUiState.AccessDenied(email = email, spreadsheetId = spreadsheetId)
             } else {
                 _uiState.value = AppUiState.Ready(snapshot = snapshot, signedInEmail = email)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SheetException.UninitializedSheet) {
+            if (gen != sessionGeneration.get()) return
             _uiState.value = AppUiState.NeedsInitialization(spreadsheetId, email, displayName)
         } catch (e: SheetException.Forbidden) {
+            if (gen != sessionGeneration.get()) return
             _uiState.value = AppUiState.AccessDenied(email = email, spreadsheetId = spreadsheetId, details = e.message)
         } catch (e: SheetException.Unauthenticated) {
+            if (gen != sessionGeneration.get()) return
             _uiState.value = AppUiState.NeedsSignIn
             _snackbarMessage.value = e.message
         } catch (e: Exception) {
+            if (gen != sessionGeneration.get()) return
             _snackbarMessage.value = e.message ?: "Failed to load family data"
             if (!keepCurrentOnError) {
                 _uiState.value = AppUiState.AccessDenied(email = email, spreadsheetId = spreadsheetId, details = e.message)
@@ -233,11 +287,13 @@ class AllowanceViewModel(
     }
 
     fun changeLinkedSheet() {
+        cancelActiveSessionWork()
         sessionStore.clearSpreadsheetId()
         _uiState.value = AppUiState.NeedsSheetLink
     }
 
     fun signOut() {
+        cancelActiveSessionWork()
         viewModelScope.launch {
             authManager.signOut()
             sessionStore.clearAllSession()
@@ -268,24 +324,34 @@ class AllowanceViewModel(
     }
 
     private fun runMutation(action: suspend (FamilySnapshot, String) -> Unit) {
-        val ready = _uiState.value as? AppUiState.Ready ?: return
-        if (_isRefreshing.value) return
+        if (_uiState.value !is AppUiState.Ready) return
+        val gen = sessionGeneration.get()
         val displayName = sessionStore.getSession().displayName
         viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                action(ready.snapshot, ready.signedInEmail)
-                loadSnapshotInternal(ready.signedInEmail, displayName, ready.snapshot.spreadsheetId, keepCurrentOnError = true)
-            } catch (e: SheetException.Unauthenticated) {
-                _uiState.value = AppUiState.NeedsSignIn
-                _snackbarMessage.value = e.message
-            } catch (e: SheetException.ConcurrencyConflict) {
-                _snackbarMessage.value = e.message ?: "Updated concurrently; refreshed."
-                loadSnapshotInternal(ready.signedInEmail, displayName, ready.snapshot.spreadsheetId, keepCurrentOnError = true)
-            } catch (e: Exception) {
-                _snackbarMessage.value = e.message ?: "Operation failed"
-            } finally {
-                _isRefreshing.value = false
+            mutationMutex.withLock {
+                val ready = _uiState.value as? AppUiState.Ready ?: return@withLock
+                if (gen != sessionGeneration.get()) return@withLock
+                _isRefreshing.value = true
+                try {
+                    action(ready.snapshot, ready.signedInEmail)
+                    if (gen != sessionGeneration.get()) return@withLock
+                    loadSnapshotInternal(gen, ready.signedInEmail, displayName, ready.snapshot.spreadsheetId, keepCurrentOnError = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SheetException.Unauthenticated) {
+                    if (gen != sessionGeneration.get()) return@withLock
+                    _uiState.value = AppUiState.NeedsSignIn
+                    _snackbarMessage.value = e.message
+                } catch (e: SheetException.ConcurrencyConflict) {
+                    if (gen != sessionGeneration.get()) return@withLock
+                    _snackbarMessage.value = e.message ?: "Updated concurrently; refreshed."
+                    loadSnapshotInternal(gen, ready.signedInEmail, displayName, ready.snapshot.spreadsheetId, keepCurrentOnError = true)
+                } catch (e: Exception) {
+                    if (gen != sessionGeneration.get()) return@withLock
+                    _snackbarMessage.value = e.message ?: "Operation failed"
+                } finally {
+                    if (gen == sessionGeneration.get()) _isRefreshing.value = false
+                }
             }
         }
     }

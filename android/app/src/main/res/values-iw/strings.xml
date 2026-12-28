@@ -83,7 +83,7 @@
     <string name="note_optional_label">הערה (רשות)</string>
     <string name="custom_reason_label">תיאור מותאם אישית</string>
     <string name="category_label">קטגוריה</string>
-    <string name="negative_balance_warning">שימו לב: הוצאה זו תביא את היתרה של %1$s ל-%2$s (יתרה שלילית).</string>
+    <string name="negative_balance_warning">שימו לב: הוצאה זו תביא את היתרה של %1$s ליתרה של %2$s (יתרה שלילית).</string>
     <string name="save">שמירה</string>
     <string name="cancel">ביטול</string>
     <string name="delete_tx">מחיקת תנועה</string>

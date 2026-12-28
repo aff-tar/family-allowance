@@ -1,6 +1,7 @@
 package com.familyallowance.app
 
 import android.app.Activity
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -140,6 +142,7 @@ private fun AllowanceAppRoot(
                         onCreateNewSheet = { vm.createNewFamilySheet() },
                         onLinkSheet = { vm.linkExistingSheet(it) },
                         onSignOut = { vm.signOut() },
+                        onMessage = { vm.reportMessage(it) },
                     )
                 }
 
@@ -149,6 +152,8 @@ private fun AllowanceAppRoot(
                         signedInEmail = state.email,
                         signedInName = state.displayName,
                         onInitialize = { vm.completeInitialization(it) },
+                        onChangeSheet = { vm.changeLinkedSheet() },
+                        onSignOut = { vm.signOut() },
                         onMessage = { vm.reportMessage(it) },
                     )
                 }
@@ -170,6 +175,7 @@ private fun AllowanceAppRoot(
                             // Strictly isolated Child UI: no parent routes, no sibling switcher, no write actions
                             val child = snapshot.children.firstOrNull { it.childId == role.childId }
                             if (child != null) {
+                                val activeLang = LocalConfiguration.current.locales[0]?.language.orEmpty()
                                 ChildDetailScreen(
                                     snapshot = snapshot,
                                     child = child,
@@ -177,7 +183,8 @@ private fun AllowanceAppRoot(
                                     isRefreshing = isRefreshing,
                                     onRefresh = { vm.refresh() },
                                     onToggleLanguage = {
-                                        val next = if (language == AppLanguage.HEBREW) AppLanguage.ENGLISH else AppLanguage.HEBREW
+                                        val isCurrentlyHebrew = activeLang == "iw" || activeLang == "he"
+                                        val next = if (isCurrentlyHebrew) AppLanguage.ENGLISH else AppLanguage.HEBREW
                                         vm.setLanguage(next)
                                     },
                                     onSignOut = { vm.signOut() },
@@ -242,7 +249,7 @@ private fun ParentNavGraph(
                 isRefreshing = isRefreshing,
                 onRefresh = { vm.refresh() },
                 onToggleShowArchived = { vm.setShowArchived(it) },
-                onOpenChild = { child -> navController.navigate("child/${child.childId}") },
+                onOpenChild = { child -> navController.navigate("child/${Uri.encode(child.childId)}") },
                 onQuickDeposit = { child -> depositTarget = child },
                 onQuickSpend = { child -> spendTarget = child },
                 onOpenSettings = { navController.navigate("settings") },
@@ -250,7 +257,7 @@ private fun ParentNavGraph(
         }
 
         composable("child/{childId}") { backStackEntry ->
-            val childId = backStackEntry.arguments?.getString("childId").orEmpty()
+            val childId = Uri.decode(backStackEntry.arguments?.getString("childId").orEmpty())
             val child = snapshot.children.firstOrNull { it.childId == childId }
             if (child != null) {
                 ChildDetailScreen(

@@ -144,19 +144,23 @@ suspend fun <T> executeSheetsCall(
 }
 
 internal fun formatForbiddenMessage(errorBody: String): String {
-    val parsed = runCatching {
-        SheetsHttpClientFactory.json.parseToJsonElement(errorBody).jsonObject["error"]?.jsonObject
-    }.getOrNull()
-
-    val apiMessage = parsed?.get("message")?.jsonPrimitive?.content.orEmpty().trim()
-    val errorReasons = buildList {
-        parsed?.get("errors")?.jsonArray?.forEach { elem ->
-            elem.jsonObject["reason"]?.jsonPrimitive?.content?.let(::add)
+    val (apiMessage, errorReasons) = runCatching {
+        val parsed = SheetsHttpClientFactory.json.parseToJsonElement(errorBody).jsonObject["error"]?.jsonObject
+        val msg = parsed?.get("message")?.jsonPrimitive?.content.orEmpty().trim()
+        val reasons = buildList {
+            parsed?.get("errors")?.let { errElem ->
+                runCatching { errElem.jsonArray }.getOrNull()?.forEach { elem ->
+                    runCatching { elem.jsonObject["reason"]?.jsonPrimitive?.content }.getOrNull()?.let(::add)
+                }
+            }
+            parsed?.get("details")?.let { detElem ->
+                runCatching { detElem.jsonArray }.getOrNull()?.forEach { elem ->
+                    runCatching { elem.jsonObject["reason"]?.jsonPrimitive?.content }.getOrNull()?.let(::add)
+                }
+            }
         }
-        parsed?.get("details")?.jsonArray?.forEach { elem ->
-            elem.jsonObject["reason"]?.jsonPrimitive?.content?.let(::add)
-        }
-    }
+        msg to reasons
+    }.getOrDefault("" to emptyList())
 
     val normalizedMsg = apiMessage.lowercase()
     val normalizedBody = errorBody.lowercase()

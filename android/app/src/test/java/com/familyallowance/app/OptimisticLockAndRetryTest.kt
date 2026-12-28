@@ -131,6 +131,12 @@ class OptimisticLockAndRetryTest {
             "Permission denied (403). Ask a parent to share the Google Sheet with your account.",
             formatForbiddenMessage(nonObjectError),
         )
+
+        val weirdArrayError = """{"error":{"errors":["forbidden"],"message":{"nested":true}}}"""
+        assertEquals(
+            "Permission denied (403). Ask a parent to share the Google Sheet with your account.",
+            formatForbiddenMessage(weirdArrayError),
+        )
     }
 
     @Test

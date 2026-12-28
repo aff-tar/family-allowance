@@ -58,6 +58,9 @@ import com.familyallowance.app.ui.components.BalanceText
 import com.familyallowance.app.ui.components.ChildAvatar
 import com.familyallowance.app.ui.components.dayShortLabel
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
 
 enum class TxTypeFilter { ALL, DEPOSITS, SPENDS }
 
@@ -84,7 +87,14 @@ fun ChildDetailScreen(
     val activeTxs = remember(snapshot.transactions, child.childId) {
         snapshot.transactions
             .filter { !it.isDeleted && it.childId == child.childId }
-            .sortedByDescending { it.timestampIso }
+            .sortedWith(
+                compareByDescending<AllowanceTransaction> { tx ->
+                    runCatching { OffsetDateTime.parse(tx.timestampIso).toInstant() }
+                        .recoverCatching { ZonedDateTime.parse(tx.timestampIso).toInstant() }
+                        .recoverCatching { Instant.parse(tx.timestampIso) }
+                        .getOrNull() ?: Instant.EPOCH
+                }.thenByDescending { it.timestampIso }
+            )
     }
     val months = remember(activeTxs) {
         activeTxs.map { it.monthKey }.filter { it.isNotBlank() }.distinct().sortedDescending()

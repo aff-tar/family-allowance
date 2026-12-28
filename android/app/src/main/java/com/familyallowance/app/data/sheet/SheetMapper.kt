@@ -288,7 +288,7 @@ object SheetMapper {
         prim.doubleOrNull?.let { serial ->
             if (serial > 20000.0) {
                 val wholeDays = serial.toLong()
-                val fracDaySeconds = ((serial - wholeDays) * 86400.0).toLong().coerceIn(0L, 86399L)
+                val fracDaySeconds = kotlin.math.round((serial - wholeDays) * 86400.0).toLong().coerceIn(0L, 86399L)
                 val date = GOOGLE_SHEETS_EPOCH.plusDays(wholeDays)
                 val zdt = date.atTime(LocalTime.ofSecondOfDay(fracDaySeconds)).atZone(zoneId)
                 return zdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)

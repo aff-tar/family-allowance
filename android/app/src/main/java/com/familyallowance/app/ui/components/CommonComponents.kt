@@ -81,7 +81,7 @@ fun ChildAvatar(
         AsyncImage(
             model = ImageRequest.Builder(context)
                 .data(bytes)
-                .memoryCacheKey("avatar_${avatar?.childId}_${avatar?.updatedAt}")
+                .memoryCacheKey("avatar_${avatar?.childId}_${avatar?.updatedAt}_${avatar?.avatarBase64?.hashCode()}")
                 .crossfade(true)
                 .build(),
             contentDescription = name,

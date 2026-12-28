@@ -25,6 +25,10 @@ class FormValidatorAndAvatarTest {
     @Test
     fun validatesAmountsEmailsSpreadsheetIdsAndLastParentGuard() {
         assertEquals(BigDecimal("12.50"), FormValidator.parsePositiveAmount("12.50"))
+        assertEquals(BigDecimal("1000"), FormValidator.parsePositiveAmount("1,000"))
+        assertEquals(BigDecimal("1250.50"), FormValidator.parsePositiveAmount("1,250.50"))
+        assertEquals(BigDecimal("1250.50"), FormValidator.parsePositiveAmount("1.250,50"))
+        assertEquals(BigDecimal("12.50"), FormValidator.parsePositiveAmount("12,50"))
         assertNull(FormValidator.parsePositiveAmount("0"))
         assertNull(FormValidator.parsePositiveAmount("-5"))
         assertNull(FormValidator.parsePositiveAmount("abc"))

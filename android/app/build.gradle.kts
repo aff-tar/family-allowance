@@ -18,7 +18,7 @@ fun loadConfigMap(): Map<String, String> {
             if (line.isNotEmpty() && !line.startsWith("#") && line.contains("=")) {
                 val idx = line.indexOf('=')
                 val key = line.substring(0, idx).trim()
-                val value = line.substring(idx + 1).trim().removeSurrounding("\"")
+                val value = line.substring(idx + 1).trim().removeSurrounding("\"").removeSurrounding("'")
                 if (key.isNotEmpty()) result[key] = value
             }
         }

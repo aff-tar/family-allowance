@@ -12,14 +12,42 @@ object FormValidator {
     private val SHEET_URL_REGEX = Regex("/spreadsheets/d/([a-zA-Z0-9-_]+)")
     private val SHEET_ID_REGEX = Regex("^[a-zA-Z0-9-_]{20,}$")
 
+    private val THOUSANDS_COMMA_REGEX = Regex("^\\d{1,3}(,\\d{3})+$")
+
+    private fun normalizeNumericInput(raw: String): String {
+        val trimmed = raw.trim().replace(" ", "").replace("\u00A0", "")
+        if (trimmed.isEmpty()) return ""
+        val hasComma = ',' in trimmed
+        val hasDot = '.' in trimmed
+        return when {
+            hasComma && hasDot -> {
+                // Whichever separator appears last is the decimal separator
+                if (trimmed.lastIndexOf(',') > trimmed.lastIndexOf('.')) {
+                    trimmed.replace(".", "").replace(",", ".")
+                } else {
+                    trimmed.replace(",", "")
+                }
+            }
+            hasComma -> {
+                if (THOUSANDS_COMMA_REGEX.matches(trimmed)) {
+                    trimmed.replace(",", "")
+                } else {
+                    trimmed.replace(",", ".")
+                }
+            }
+            else -> trimmed
+        }
+    }
+
     fun parsePositiveAmount(raw: String): BigDecimal? {
-        val cleaned = raw.trim().replace(",", ".")
+        val cleaned = normalizeNumericInput(raw)
+        if (cleaned.isEmpty()) return null
         val parsed = cleaned.toBigDecimalOrNull() ?: return null
         return if (parsed > BigDecimal.ZERO) parsed else null
     }
 
     fun parseNonNegativeAmount(raw: String): BigDecimal? {
-        val cleaned = raw.trim().replace(",", ".")
+        val cleaned = normalizeNumericInput(raw)
         if (cleaned.isEmpty()) return BigDecimal.ZERO
         val parsed = cleaned.toBigDecimalOrNull() ?: return null
         return if (parsed >= BigDecimal.ZERO) parsed else null

@@ -253,6 +253,13 @@ function runWeeklyAllowances() {
 
     if (result.rowsToAppend.length > 0) {
       const startRow = txSheet.getLastRow() + 1;
+      const neededRows = startRow + result.rowsToAppend.length - 1;
+      if (typeof txSheet.getMaxRows === 'function' && typeof txSheet.insertRowsAfter === 'function') {
+        const maxRows = txSheet.getMaxRows();
+        if (neededRows > maxRows) {
+          txSheet.insertRowsAfter(maxRows, neededRows - maxRows);
+        }
+      }
       txSheet
         .getRange(startRow, 1, result.rowsToAppend.length, TX_COL_COUNT)
         .setValues(result.rowsToAppend);

@@ -59,7 +59,7 @@ done < <(grep -rnIE '/home/[a-zA-Z0-9._-]+/' "${SCAN_FILES[@]}" 2>/dev/null || t
 # 3. Dynamically verify private values from local untracked .env do not leak into tracked files
 if [ -f ".env" ]; then
   GENERIC_WORDS="Parent 1|Parent 2|Child 1|Child 2|ILS|USD|EUR|Asia/Jerusalem|true|false"
-  while IFS='=' read -r key val; do
+  while IFS='=' read -r key val || [ -n "${key:-}" ]; do
     [[ -z "${key:-}" || "$key" =~ ^# ]] && continue
     case "$key" in
       GOOGLE_WEB_CLIENT_ID|DEFAULT_PARENTS|DEFAULT_CHILDREN)

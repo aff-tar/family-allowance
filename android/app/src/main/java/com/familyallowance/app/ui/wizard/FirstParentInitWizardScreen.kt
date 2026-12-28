@@ -18,16 +18,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +41,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -83,21 +90,38 @@ fun FirstParentInitWizardScreen(
     signedInEmail: String,
     signedInName: String,
     onInitialize: (WizardInitInput) -> Unit,
+    onChangeSheet: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableIntStateOf(1) }
 
-    var currencyCode by remember { mutableStateOf(BuildConfig.DEFAULT_CURRENCY_CODE) }
-    var currencySymbol by remember { mutableStateOf(BuildConfig.DEFAULT_CURRENCY_SYMBOL) }
-    var timezone by remember { mutableStateOf(BuildConfig.DEFAULT_TIMEZONE) }
-    var triggerHour by remember { mutableStateOf(BuildConfig.DEFAULT_WEEKLY_TRIGGER_HOUR.toString()) }
+    var currencyCode by rememberSaveable { mutableStateOf(BuildConfig.DEFAULT_CURRENCY_CODE) }
+    var currencySymbol by rememberSaveable { mutableStateOf(BuildConfig.DEFAULT_CURRENCY_SYMBOL) }
+    var timezone by rememberSaveable { mutableStateOf(BuildConfig.DEFAULT_TIMEZONE) }
+    var triggerHour by rememberSaveable { mutableStateOf(BuildConfig.DEFAULT_WEEKLY_TRIGGER_HOUR.toString()) }
 
     val defaultParentNames = remember {
         BuildConfig.DEFAULT_PARENTS.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     }
-    val parentDrafts = remember {
+    val parentDrafts = rememberSaveable(
+        saver = listSaver(
+            save = { list ->
+                list.flatMap { listOf(it.name, it.email, it.isPrimary.toString()) }
+            },
+            restore = { flat ->
+                flat.chunked(3).map { chunk ->
+                    ParentDraftUi(
+                        name = chunk.getOrElse(0) { "" },
+                        email = chunk.getOrElse(1) { "" },
+                        isPrimary = chunk.getOrElse(2) { "false" }.toBoolean(),
+                    )
+                }.toMutableStateList()
+            },
+        )
+    ) {
         mutableStateListOf<ParentDraftUi>().apply {
             val firstName = defaultParentNames.firstOrNull() ?: signedInName.ifBlank { "Parent 1" }
             add(ParentDraftUi(name = firstName, email = signedInEmail, isPrimary = true))
@@ -110,7 +134,36 @@ fun FirstParentInitWizardScreen(
     val defaultChildNames = remember {
         BuildConfig.DEFAULT_CHILDREN.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     }
-    val childDrafts = remember {
+    val childDrafts = rememberSaveable(
+        saver = listSaver(
+            save = { list ->
+                // Intentionally exclude avatarBase64 from Bundle to prevent TransactionTooLargeException
+                list.flatMap {
+                    listOf(
+                        it.name,
+                        it.email,
+                        it.initialBalance,
+                        it.weeklyAmount,
+                        it.weeklyDay.toString(),
+                        it.weeklyEnabled.toString(),
+                    )
+                }
+            },
+            restore = { flat ->
+                flat.chunked(6).map { chunk ->
+                    ChildDraftUi(
+                        name = chunk.getOrElse(0) { "" },
+                        email = chunk.getOrElse(1) { "" },
+                        initialBalance = chunk.getOrElse(2) { "0" },
+                        weeklyAmount = chunk.getOrElse(3) { "50" },
+                        weeklyDay = chunk.getOrElse(4) { BuildConfig.DEFAULT_WEEKLY_DAY.toString() }
+                            .toIntOrNull() ?: BuildConfig.DEFAULT_WEEKLY_DAY,
+                        weeklyEnabled = chunk.getOrElse(5) { "true" }.toBoolean(),
+                    )
+                }.toMutableStateList()
+            },
+        )
+    ) {
         mutableStateListOf<ChildDraftUi>().apply {
             defaultChildNames.forEach { cName ->
                 add(
@@ -148,7 +201,19 @@ fun FirstParentInitWizardScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.wizard_title)) }) }
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.wizard_title)) },
+                actions = {
+                    TextButton(onClick = onChangeSheet) {
+                        Text(stringResource(R.string.change_sheet))
+                    }
+                    IconButton(onClick = onSignOut) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = stringResource(R.string.sign_out))
+                    }
+                },
+            )
+        }
     ) { padding ->
         Column(
             modifier = Modifier

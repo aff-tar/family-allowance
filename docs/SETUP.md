@@ -69,9 +69,9 @@ keytool -genkeypair -v -keystore android/release-keystore.jks \
 ```
 
 ### Back Up Secrets to Private Google Drive
-Use `scripts/backup-private-secrets.sh` (never commit `.env` or `*.jks` to Git):
+Use `scripts/backup-private-secrets.sh` with an encrypted `rclone crypt` remote (recommended; never commit `.env` or `*.jks` to Git). Pass `ALLOW_PLAINTEXT_BACKUP=1` only if you intentionally back up to a private unencrypted remote:
 ```bash
-RCLONE_REMOTE="gdrive:family-allowance-secrets" ./scripts/backup-private-secrets.sh push
+RCLONE_REMOTE="gdrive-crypt:family-allowance-secrets" ./scripts/backup-private-secrets.sh push
 ```
 
 ### GitHub Actions Release Secrets
