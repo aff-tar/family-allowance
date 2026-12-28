@@ -49,7 +49,13 @@ function computeIsoWeekKey(year, month, day) {
  */
 function getDatePartsInTimezone(date, timezone) {
   const tz = timezone || DEFAULT_TIMEZONE;
-  const formatted = Utilities.formatDate(date, tz, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  let formatted;
+  try {
+    formatted = Utilities.formatDate(date, tz, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  } catch (err) {
+    Logger.log('Invalid timezone "' + tz + '"; falling back to ' + DEFAULT_TIMEZONE + '. Error: ' + err);
+    formatted = Utilities.formatDate(date, DEFAULT_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  }
   const datePart = formatted.slice(0, 10);
   const parts = datePart.split('-');
   const year = Number(parts[0]);
@@ -74,7 +80,8 @@ function parseBoolean(value) {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
   if (value === null || value === undefined) return false;
-  return String(value).trim().toUpperCase() === 'TRUE';
+  const normalized = String(value).trim().toUpperCase();
+  return normalized === 'TRUE' || normalized === '1' || normalized === 'YES';
 }
 
 function readSettingsMap(settingsRows) {
@@ -221,6 +228,10 @@ function runWeeklyAllowances() {
   lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) {
+      Logger.log('No active spreadsheet bound to this Apps Script project.');
+      return { appendedCount: 0, skippedReason: 'No active spreadsheet.' };
+    }
     const settingsSheet = ss.getSheetByName(SHEET_SETTINGS);
     const childrenSheet = ss.getSheetByName(SHEET_CHILDREN);
     const txSheet = ss.getSheetByName(SHEET_TRANSACTIONS);
@@ -267,6 +278,10 @@ function runWeeklyAllowances() {
  */
 function runManualDryCheck() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    Logger.log('Dry check failed: no active spreadsheet bound to this Apps Script project.');
+    return null;
+  }
   const settingsSheet = ss.getSheetByName(SHEET_SETTINGS);
   const childrenSheet = ss.getSheetByName(SHEET_CHILDREN);
   const txSheet = ss.getSheetByName(SHEET_TRANSACTIONS);
@@ -292,6 +307,9 @@ function runManualDryCheck() {
  */
 function installDailyTrigger() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error('No active spreadsheet bound to this Apps Script project. Open Extensions -> Apps Script from your Sheet.');
+  }
   const settingsSheet = ss.getSheetByName(SHEET_SETTINGS);
   const settingsMap = settingsSheet ? readSettingsMap(settingsSheet.getDataRange().getValues()) : {};
 
@@ -317,6 +335,9 @@ function installDailyTrigger() {
     .create();
 
   Logger.log('Installed daily trigger for runWeeklyAllowances at hour ' + triggerHour + ' (' + timezone + ').');
+  if (triggerHour === 0) {
+    Logger.log('Tip: Apps Script atHour(0) can jitter near midnight; set weekly_trigger_hour=1 in Settings if Sunday deposits ever shift across midnight.');
+  }
   return { triggerHour: triggerHour, timezone: timezone };
 }
 

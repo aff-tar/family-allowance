@@ -241,6 +241,9 @@ class FamilyRepository(
         val tz = snapshot.settings.timezone
         val zoneId = runCatching { ZoneId.of(tz) }.getOrElse { ZoneId.of("Asia/Jerusalem") }
         val ts = newTimestampIso.trim().ifBlank { original.timestampIso }
+        if (!SheetMapper.isValidIsoTimestamp(ts)) {
+            throw SheetException.Validation("Invalid ISO-8601 timestamp format")
+        }
         val monthKey = SheetMapper.deriveMonthKey(ts, zoneId)
         val scaled = newAmount.setScale(2, RoundingMode.HALF_UP)
         val signed = if (original.type.isCredit) scaled else scaled.negate()
@@ -517,6 +520,18 @@ class FamilyRepository(
             updatedBy = actorEmail.lowercase(),
         )
 
+        // Verify optimistic lock on Children BEFORE mutating Avatars so conflicts leave no orphaned avatar row
+        if (!child.hasAvatar) {
+            lockGuard.verifyRowUnchanged(
+                spreadsheetId = snapshot.spreadsheetId,
+                tabName = SheetSchema.TAB_CHILDREN,
+                rowIndex = child.sheetRowIndex,
+                expectedId = child.childId,
+                expectedUpdatedAt = child.updatedAt,
+                updatedAtColumnIndex = 9,
+            )
+        }
+
         if (existingAvatar != null && existingAvatar.sheetRowIndex >= 2) {
             lockGuard.verifyRowUnchanged(
                 spreadsheetId = snapshot.spreadsheetId,
@@ -545,14 +560,6 @@ class FamilyRepository(
         }
 
         if (!child.hasAvatar) {
-            lockGuard.verifyRowUnchanged(
-                spreadsheetId = snapshot.spreadsheetId,
-                tabName = SheetSchema.TAB_CHILDREN,
-                rowIndex = child.sheetRowIndex,
-                expectedId = child.childId,
-                expectedUpdatedAt = child.updatedAt,
-                updatedAtColumnIndex = 9,
-            )
             val updatedChild = child.copy(hasAvatar = true, updatedAt = now)
             val childRange = "${SheetSchema.TAB_CHILDREN}!A${child.sheetRowIndex}:J${child.sheetRowIndex}"
             executeSheetsCall {
@@ -634,6 +641,57 @@ class FamilyRepository(
         }
     }
 
+    suspend fun swapCategoryOrder(
+        snapshot: FamilySnapshot,
+        first: SpendCategory,
+        second: SpendCategory,
+    ) {
+        requireParent(snapshot)
+        lockGuard.verifyRowUnchanged(
+            spreadsheetId = snapshot.spreadsheetId,
+            tabName = SheetSchema.TAB_CATEGORIES,
+            rowIndex = first.sheetRowIndex,
+            expectedId = first.categoryId,
+            expectedUpdatedAt = first.updatedAt,
+            updatedAtColumnIndex = 6,
+        )
+        lockGuard.verifyRowUnchanged(
+            spreadsheetId = snapshot.spreadsheetId,
+            tabName = SheetSchema.TAB_CATEGORIES,
+            rowIndex = second.sheetRowIndex,
+            expectedId = second.categoryId,
+            expectedUpdatedAt = second.updatedAt,
+            updatedAtColumnIndex = 6,
+        )
+        val now = nowIso(snapshot.settings.timezone)
+        val (newFirstOrder, newSecondOrder) = if (first.sortOrder == second.sortOrder) {
+            val minOrder = minOf(first.sheetRowIndex, second.sheetRowIndex)
+            minOrder + 1 to minOrder
+        } else {
+            second.sortOrder to first.sortOrder
+        }
+        val updatedFirst = first.copy(sortOrder = newFirstOrder, updatedAt = now)
+        val updatedSecond = second.copy(sortOrder = newSecondOrder, updatedAt = now)
+        executeSheetsCall {
+            sheetsApi.batchUpdateValues(
+                snapshot.spreadsheetId,
+                BatchUpdateValuesRequestDto(
+                    valueInputOption = "RAW",
+                    data = listOf(
+                        ValueRangeDto(
+                            range = "${SheetSchema.TAB_CATEGORIES}!A${first.sheetRowIndex}:G${first.sheetRowIndex}",
+                            values = listOf(SheetMapper.toCategoryRow(updatedFirst)),
+                        ),
+                        ValueRangeDto(
+                            range = "${SheetSchema.TAB_CATEGORIES}!A${second.sheetRowIndex}:G${second.sheetRowIndex}",
+                            values = listOf(SheetMapper.toCategoryRow(updatedSecond)),
+                        ),
+                    ),
+                ),
+            )
+        }
+    }
+
     suspend fun updateCurrency(
         snapshot: FamilySnapshot,
         actorEmail: String,
@@ -641,41 +699,49 @@ class FamilyRepository(
         currencySymbol: String,
     ) {
         requireParent(snapshot)
-        val now = nowIso(snapshot.settings.timezone)
-        val updates = mutableListOf<ValueRangeDto>()
         val codeRow = snapshot.settings.rowIndicesByKey["currency_code"]
+            ?: throw SheetException.Validation("Settings row 'currency_code' is missing")
         val symRow = snapshot.settings.rowIndicesByKey["currency_symbol"]
-        if (codeRow != null && symRow != null) {
-            lockGuard.verifyRowUnchanged(
-                spreadsheetId = snapshot.spreadsheetId,
-                tabName = SheetSchema.TAB_SETTINGS,
-                rowIndex = codeRow,
-                expectedId = "currency_code",
-                expectedUpdatedAt = snapshot.settings.updatedAtByKey["currency_code"].orEmpty(),
-                updatedAtColumnIndex = 2,
+            ?: throw SheetException.Validation("Settings row 'currency_symbol' is missing")
+
+        lockGuard.verifyRowUnchanged(
+            spreadsheetId = snapshot.spreadsheetId,
+            tabName = SheetSchema.TAB_SETTINGS,
+            rowIndex = codeRow,
+            expectedId = "currency_code",
+            expectedUpdatedAt = snapshot.settings.updatedAtByKey["currency_code"].orEmpty(),
+            updatedAtColumnIndex = 2,
+        )
+        lockGuard.verifyRowUnchanged(
+            spreadsheetId = snapshot.spreadsheetId,
+            tabName = SheetSchema.TAB_SETTINGS,
+            rowIndex = symRow,
+            expectedId = "currency_symbol",
+            expectedUpdatedAt = snapshot.settings.updatedAtByKey["currency_symbol"].orEmpty(),
+            updatedAtColumnIndex = 2,
+        )
+
+        val now = nowIso(snapshot.settings.timezone)
+        val normalizedActor = actorEmail.trim().lowercase()
+        val updates = listOf(
+            ValueRangeDto(
+                range = "${SheetSchema.TAB_SETTINGS}!A$codeRow:D$codeRow",
+                values = listOf(
+                    SheetMapper.toSettingRow("currency_code", currencyCode.trim().uppercase(), now, normalizedActor)
+                ),
+            ),
+            ValueRangeDto(
+                range = "${SheetSchema.TAB_SETTINGS}!A$symRow:D$symRow",
+                values = listOf(
+                    SheetMapper.toSettingRow("currency_symbol", currencySymbol.trim(), now, normalizedActor)
+                ),
+            ),
+        )
+        executeSheetsCall {
+            sheetsApi.batchUpdateValues(
+                snapshot.spreadsheetId,
+                BatchUpdateValuesRequestDto(valueInputOption = "RAW", data = updates),
             )
-            updates.add(
-                ValueRangeDto(
-                    range = "${SheetSchema.TAB_SETTINGS}!A$codeRow:D$codeRow",
-                    values = listOf(
-                        SheetMapper.toSettingRow("currency_code", currencyCode.trim().uppercase(), now, actorEmail)
-                    ),
-                )
-            )
-            updates.add(
-                ValueRangeDto(
-                    range = "${SheetSchema.TAB_SETTINGS}!A$symRow:D$symRow",
-                    values = listOf(
-                        SheetMapper.toSettingRow("currency_symbol", currencySymbol.trim(), now, actorEmail)
-                    ),
-                )
-            )
-            executeSheetsCall {
-                sheetsApi.batchUpdateValues(
-                    snapshot.spreadsheetId,
-                    BatchUpdateValuesRequestDto(valueInputOption = "RAW", data = updates),
-                )
-            }
         }
     }
 }

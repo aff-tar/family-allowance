@@ -19,6 +19,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -27,6 +28,7 @@ import java.time.format.DateTimeFormatter
 object SheetMapper {
 
     private val GOOGLE_SHEETS_EPOCH = LocalDate.of(1899, 12, 30)
+    private val MONTH_KEY_PREFIX_REGEX = Regex("^\\d{4}-(0[1-9]|1[0-2])")
 
     fun JsonElement?.asString(): String {
         val prim = this as? JsonPrimitive ?: return ""
@@ -194,9 +196,15 @@ object SheetMapper {
     ): List<AllowanceTransaction> {
         val zoneId = runCatching { ZoneId.of(timezone) }.getOrElse { ZoneId.of("Asia/Jerusalem") }
         val childIdsExact = children.map { it.childId }.toSet()
-        val childIdByName = children
-            .filter { it.name.isNotBlank() }
-            .associate { it.name.trim().lowercase() to it.childId }
+        val childIdByName = buildMap<String, String> {
+            // Prefer active children over archived children if names collide
+            children
+                .filter { it.name.isNotBlank() && it.status == ChildStatus.ARCHIVED }
+                .forEach { put(it.name.trim().lowercase(), it.childId) }
+            children
+                .filter { it.name.isNotBlank() && it.status == ChildStatus.ACTIVE }
+                .forEach { put(it.name.trim().lowercase(), it.childId) }
+        }
 
         val categoryCodeByAlias = buildMap<String, String> {
             categories.forEach { cat ->
@@ -236,8 +244,13 @@ object SheetMapper {
                 .abs()
                 .setScale(2, RoundingMode.HALF_UP)
 
-            val signedAmount = (rawSigned ?: if (type.isCredit) amount else amount.negate())
+            val rawSignedAmount = (rawSigned ?: if (type.isCredit) amount else amount.negate())
                 .setScale(2, RoundingMode.HALF_UP)
+            val signedAmount = if (type == TransactionType.SPEND && rawSignedAmount > BigDecimal.ZERO) {
+                rawSignedAmount.negate()
+            } else {
+                rawSignedAmount
+            }
 
             val rawCategory = row.getOrNull(7).asString().trim().lowercase()
             val categoryCode = if (type == TransactionType.SPEND && rawCategory.isNotEmpty()) {
@@ -275,31 +288,39 @@ object SheetMapper {
         prim.doubleOrNull?.let { serial ->
             if (serial > 20000.0) {
                 val wholeDays = serial.toLong()
-                val fracDaySeconds = ((serial - wholeDays) * 86400.0).toLong()
+                val fracDaySeconds = ((serial - wholeDays) * 86400.0).toLong().coerceIn(0L, 86399L)
                 val date = GOOGLE_SHEETS_EPOCH.plusDays(wholeDays)
-                val zdt = date.atStartOfDay(zoneId).plusSeconds(fracDaySeconds)
+                val zdt = date.atTime(LocalTime.ofSecondOfDay(fracDaySeconds)).atZone(zoneId)
                 return zdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
             }
         }
         return prim.contentOrNull?.trim().orEmpty()
     }
 
+    fun isValidIsoTimestamp(timestampIso: String): Boolean {
+        val trimmed = timestampIso.trim()
+        if (trimmed.isEmpty()) return false
+        return runCatching { OffsetDateTime.parse(trimmed) }.isSuccess ||
+            runCatching { ZonedDateTime.parse(trimmed) }.isSuccess ||
+            runCatching { Instant.parse(trimmed) }.isSuccess
+    }
+
     fun deriveMonthKey(timestampIso: String, zoneId: ZoneId): String {
-        if (timestampIso.length >= 7 && timestampIso[4] == '-') {
-            // Try exact ISO parse first to handle timezone offset accurately
+        val trimmed = timestampIso.trim()
+        if (MONTH_KEY_PREFIX_REGEX.containsMatchIn(trimmed)) {
             runCatching {
-                return OffsetDateTime.parse(timestampIso).atZoneSameInstant(zoneId).toLocalDate()
+                return OffsetDateTime.parse(trimmed).atZoneSameInstant(zoneId).toLocalDate()
                     .toString().substring(0, 7)
             }
             runCatching {
-                return ZonedDateTime.parse(timestampIso).withZoneSameInstant(zoneId).toLocalDate()
+                return ZonedDateTime.parse(trimmed).withZoneSameInstant(zoneId).toLocalDate()
                     .toString().substring(0, 7)
             }
             runCatching {
-                return Instant.parse(timestampIso).atZone(zoneId).toLocalDate()
+                return Instant.parse(trimmed).atZone(zoneId).toLocalDate()
                     .toString().substring(0, 7)
             }
-            return timestampIso.substring(0, 7)
+            return trimmed.substring(0, 7)
         }
         return LocalDate.now(zoneId).toString().substring(0, 7)
     }

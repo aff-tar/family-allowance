@@ -1,9 +1,6 @@
 package com.familyallowance.app.ui.wizard
 
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +35,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +54,11 @@ import com.familyallowance.app.domain.usecase.AvatarCompressor
 import com.familyallowance.app.domain.usecase.FormValidator
 import com.familyallowance.app.ui.components.dayShortLabel
 import com.familyallowance.app.ui.components.openSpreadsheetInBrowser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import java.time.ZoneId
 
 private data class ParentDraftUi(
     val name: String,
@@ -80,9 +83,11 @@ fun FirstParentInitWizardScreen(
     signedInEmail: String,
     signedInName: String,
     onInitialize: (WizardInitInput) -> Unit,
+    onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
-    var step by remember { mutableIntStateOf(1) }
+    val scope = rememberCoroutineScope()
+    var step by rememberSaveable { mutableIntStateOf(1) }
 
     var currencyCode by remember { mutableStateOf(BuildConfig.DEFAULT_CURRENCY_CODE) }
     var currencySymbol by remember { mutableStateOf(BuildConfig.DEFAULT_CURRENCY_SYMBOL) }
@@ -122,19 +127,22 @@ fun FirstParentInitWizardScreen(
         }
     }
 
-    var avatarTargetIndex by remember { mutableIntStateOf(-1) }
+    var avatarTargetIndex by rememberSaveable { mutableIntStateOf(-1) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val idx = avatarTargetIndex
         if (uri != null && idx in childDrafts.indices) {
-            runCatching {
-                val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        AvatarCompressor.decodeAndCompress(context, uri)
+                    }
+                }.onSuccess { compressed ->
+                    if (idx in childDrafts.indices) {
+                        childDrafts[idx] = childDrafts[idx].copy(avatarBase64 = compressed.base64)
+                    }
+                }.onFailure { err ->
+                    onMessage(err.message ?: "Could not process selected photo")
                 }
-                val compressed = AvatarCompressor.compress(bmp)
-                childDrafts[idx] = childDrafts[idx].copy(avatarBase64 = compressed.base64)
             }
         }
     }
@@ -304,20 +312,75 @@ fun FirstParentInitWizardScreen(
                     Spacer(modifier = Modifier.width(1.dp))
                 }
                 if (step < 4) {
-                    Button(onClick = { step++ }) {
+                    Button(onClick = {
+                        val error = when (step) {
+                            1 -> {
+                                val tzOk = runCatching { ZoneId.of(timezone.trim()) }.isSuccess
+                                when {
+                                    currencyCode.isBlank() || currencySymbol.isBlank() -> "Enter a currency code and symbol."
+                                    !tzOk -> "Invalid timezone (e.g. Asia/Jerusalem)."
+                                    triggerHour.toIntOrNull()?.let { it in 0..23 } != true -> "Trigger hour must be 0–23."
+                                    else -> null
+                                }
+                            }
+                            2 -> {
+                                val nonBlank = parentDrafts.filter { it.email.isNotBlank() }
+                                val invalid = nonBlank.any { !FormValidator.isValidEmail(it.email) }
+                                val normalizedSignedIn = signedInEmail.trim().lowercase()
+                                val includesSelf = nonBlank.any { it.email.trim().lowercase() == normalizedSignedIn }
+                                val duplicates = nonBlank.map { it.email.trim().lowercase() }.distinct().size != nonBlank.size
+                                when {
+                                    nonBlank.isEmpty() -> "Add at least one parent email."
+                                    invalid -> "Fix invalid parent email address(es)."
+                                    duplicates -> "Duplicate parent emails are not allowed."
+                                    !includesSelf -> "Include your signed-in email ($signedInEmail) so you keep access."
+                                    else -> null
+                                }
+                            }
+                            3 -> {
+                                val named = childDrafts.filter { it.name.isNotBlank() }
+                                val invalidEmail = named.any { it.email.isNotBlank() && !FormValidator.isValidEmail(it.email) }
+                                val nonBlankEmails = named.map { it.email.trim().lowercase() }.filter { it.isNotEmpty() }
+                                val dupEmails = nonBlankEmails.distinct().size != nonBlankEmails.size
+                                val badAmount = named.any {
+                                    FormValidator.parseNonNegativeAmount(it.initialBalance) == null ||
+                                        FormValidator.parseNonNegativeAmount(it.weeklyAmount) == null
+                                }
+                                when {
+                                    named.isEmpty() -> "Add at least one child."
+                                    invalidEmail -> "Fix invalid child email address(es)."
+                                    dupEmails -> "Duplicate child emails are not allowed."
+                                    badAmount -> "Enter valid non-negative balances and weekly amounts."
+                                    else -> null
+                                }
+                            }
+                            else -> null
+                        }
+                        if (error != null) onMessage(error) else step++
+                    }) {
                         Text(stringResource(R.string.next))
                     }
                 } else {
                     Button(onClick = {
                         val validParents = parentDrafts
-                            .filter { it.email.isNotBlank() }
-                            .map { WizardParentDraft(it.name.ifBlank { it.email.substringBefore("@") }, it.email, it.isPrimary) }
+                            .filter { it.email.isNotBlank() && FormValidator.isValidEmail(it.email) }
+                            .map {
+                                WizardParentDraft(
+                                    name = it.name.ifBlank { it.email.substringBefore("@") },
+                                    email = it.email.trim().lowercase(),
+                                    isPrimary = it.isPrimary,
+                                )
+                            }
+                        if (validParents.none { it.email == signedInEmail.trim().lowercase() }) {
+                            onMessage("Include your signed-in email ($signedInEmail) as a parent.")
+                            return@Button
+                        }
                         val validChildren = childDrafts
                             .filter { it.name.isNotBlank() }
                             .map {
                                 WizardChildDraft(
-                                    name = it.name,
-                                    email = it.email,
+                                    name = it.name.trim(),
+                                    email = it.email.trim().lowercase(),
                                     initialBalance = FormValidator.parseNonNegativeAmount(it.initialBalance) ?: BigDecimal.ZERO,
                                     weeklyAmount = FormValidator.parseNonNegativeAmount(it.weeklyAmount) ?: BigDecimal.ZERO,
                                     weeklyDay = it.weeklyDay,
@@ -328,9 +391,9 @@ fun FirstParentInitWizardScreen(
                             }
                         onInitialize(
                             WizardInitInput(
-                                currencyCode = currencyCode.ifBlank { "ILS" },
-                                currencySymbol = currencySymbol.ifBlank { "₪" },
-                                timezone = timezone.ifBlank { "Asia/Jerusalem" },
+                                currencyCode = currencyCode.trim().ifBlank { "ILS" },
+                                currencySymbol = currencySymbol.trim().ifBlank { "₪" },
+                                timezone = timezone.trim().ifBlank { "Asia/Jerusalem" },
                                 weeklyTriggerHour = triggerHour.toIntOrNull()?.coerceIn(0, 23) ?: 0,
                                 parents = validParents,
                                 children = validChildren,

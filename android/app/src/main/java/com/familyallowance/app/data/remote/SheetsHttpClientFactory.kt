@@ -52,21 +52,19 @@ object SheetsHttpClientFactory {
                 if (email.isEmpty()) {
                     throw IOException(SheetException.Unauthenticated("No signed-in Google account"))
                 }
-                val token = kotlinx.coroutines.runBlocking {
-                    tokenProvider.getAccessToken(email)
-                }
+                val token = fetchTokenAsIo(tokenProvider, email)
                 val request = chain.request().newBuilder()
                     .header("Authorization", "Bearer $token")
                     .build()
                 val response = chain.proceed(request)
                 if (response.code == 401) {
                     response.close()
-                    kotlinx.coroutines.runBlocking {
-                        tokenProvider.invalidateToken(token)
+                    runCatching {
+                        kotlinx.coroutines.runBlocking {
+                            tokenProvider.invalidateToken(token)
+                        }
                     }
-                    val refreshed = kotlinx.coroutines.runBlocking {
-                        tokenProvider.getAccessToken(email)
-                    }
+                    val refreshed = fetchTokenAsIo(tokenProvider, email)
                     val retryRequest = chain.request().newBuilder()
                         .header("Authorization", "Bearer $refreshed")
                         .build()
@@ -84,6 +82,18 @@ object SheetsHttpClientFactory {
             .build()
             .create(SheetsApi::class.java)
     }
+
+    private fun fetchTokenAsIo(tokenProvider: AccessTokenProvider, email: String): String {
+        return try {
+            kotlinx.coroutines.runBlocking {
+                tokenProvider.getAccessToken(email)
+            }
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException(e)
+        }
+    }
 }
 
 /**
@@ -100,8 +110,11 @@ suspend fun <T> executeSheetsCall(
         val response = try {
             block()
         } catch (e: IOException) {
-            val cause = e.cause
-            if (cause is SheetException) throw cause
+            var cause: Throwable? = e.cause
+            while (cause != null) {
+                if (cause is SheetException) throw cause
+                cause = cause.cause
+            }
             throw SheetException.Network(e.message ?: "Network error", e)
         }
 

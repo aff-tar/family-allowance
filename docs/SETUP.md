@@ -49,7 +49,7 @@ The automatic weekly deposit runs via a minimal **bound** Google Apps Script (no
 3. Optional: enable **Project Settings -> Show "appsscript.json" manifest file in editor** and replace it with [`backend/appsscript.json`](../backend/appsscript.json).
 4. In the Apps Script editor toolbar:
    - Select **`runManualDryCheck`** and click **Run** to authorize the script and verify candidate children in the execution log (no rows written).
-   - Select **`installDailyTrigger`** and click **Run** once. This creates a single daily time-driven trigger at `weekly_trigger_hour` (default `0`, i.e., `00:00` in your family timezone, Sunday `weekly_day = 7`).
+   - Select **`installDailyTrigger`** and click **Run** once. This creates a single daily time-driven trigger at `weekly_trigger_hour` (default `0`, i.e., `00:00` in your family timezone, Sunday `weekly_day = 7`). Note: Apps Script `atHour(0)` triggers can jitter near midnight; if Sunday deposits ever drift across midnight, set `weekly_trigger_hour` to `1` in `Settings` and re-run `installDailyTrigger()`.
 5. Idempotency guarantee: Every auto-deposit writes `AUTO_WEEKLY:<child_id>:<ISO_YEAR>-W<ISO_WEEK>` to `idempotency_key` and skips if any non-deleted row already has that key.
 
 ---

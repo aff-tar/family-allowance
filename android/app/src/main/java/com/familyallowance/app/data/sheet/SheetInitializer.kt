@@ -133,16 +133,17 @@ class SheetInitializer(
         val nowIso = nowZdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val monthKey = nowZdt.toLocalDate().toString().substring(0, 7)
 
+        val normalizedActor = actorEmail.trim().lowercase()
         val settingsRows = listOf(
             SheetSchema.SETTINGS_HEADERS.map { JsonPrimitive(it) },
-            SheetMapper.toSettingRow("schema_version", 1, nowIso, actorEmail),
-            SheetMapper.toSettingRow("currency_code", input.currencyCode.uppercase(), nowIso, actorEmail),
-            SheetMapper.toSettingRow("currency_symbol", input.currencySymbol, nowIso, actorEmail),
-            SheetMapper.toSettingRow("timezone", zoneId.id, nowIso, actorEmail),
-            SheetMapper.toSettingRow("initialized", true, nowIso, actorEmail),
-            SheetMapper.toSettingRow("initialized_by", actorEmail.lowercase(), nowIso, actorEmail),
-            SheetMapper.toSettingRow("initialized_at", nowIso, nowIso, actorEmail),
-            SheetMapper.toSettingRow("weekly_trigger_hour", input.weeklyTriggerHour, nowIso, actorEmail),
+            SheetMapper.toSettingRow("schema_version", 1, nowIso, normalizedActor),
+            SheetMapper.toSettingRow("currency_code", input.currencyCode.uppercase(), nowIso, normalizedActor),
+            SheetMapper.toSettingRow("currency_symbol", input.currencySymbol, nowIso, normalizedActor),
+            SheetMapper.toSettingRow("timezone", zoneId.id, nowIso, normalizedActor),
+            SheetMapper.toSettingRow("initialized", false, nowIso, normalizedActor),
+            SheetMapper.toSettingRow("initialized_by", normalizedActor, nowIso, normalizedActor),
+            SheetMapper.toSettingRow("initialized_at", nowIso, nowIso, normalizedActor),
+            SheetMapper.toSettingRow("weekly_trigger_hour", input.weeklyTriggerHour, nowIso, normalizedActor),
         )
 
         val parentRows = mutableListOf<List<JsonElement>>(SheetSchema.PARENTS_HEADERS.map { JsonPrimitive(it) })
@@ -249,6 +250,17 @@ class SheetInitializer(
                     data = listOf(
                         ValueRangeDto(range = "${SheetSchema.TAB_SUMMARY}!A1", values = summaryRows),
                     ),
+                ),
+            )
+        }
+
+        // Flip initialized = TRUE only after all data tabs AND Summary formulas succeed
+        executeSheetsCall {
+            sheetsApi.updateRangeValues(
+                spreadsheetId = spreadsheetId,
+                range = "${SheetSchema.TAB_SETTINGS}!A6:D6",
+                body = ValueRangeDto(
+                    values = listOf(SheetMapper.toSettingRow("initialized", true, nowIso, normalizedActor))
                 ),
             )
         }

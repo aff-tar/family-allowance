@@ -277,7 +277,7 @@ fun ChildDetailScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(filteredTxs, key = { it.txId }) { tx ->
+                            items(filteredTxs, key = { "${it.txId}_${it.sheetRowIndex}" }) { tx ->
                                 val typeLabel = when (tx.type) {
                                     TransactionType.INITIAL -> stringResource(R.string.tx_type_initial)
                                     TransactionType.AUTO_WEEKLY -> stringResource(R.string.tx_type_auto_weekly)

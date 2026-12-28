@@ -124,4 +124,31 @@ class SheetMapperResilienceTest {
         assertEquals(TransactionType.DEPOSIT, parsed[2].type)
         assertEquals(BigDecimal("50.00"), parsed[2].signedAmount)
     }
+
+    @Test
+    fun normalizesSpendPositiveSignedAmountAndPrefersActiveChildOnNameCollision() {
+        val children = listOf(
+            ChildMember("c_old", "Sam", "", BigDecimal("20"), 7, false, false, ChildStatus.ARCHIVED, "", ""),
+            ChildMember("c_new", "Sam", "", BigDecimal("50"), 7, true, false, ChildStatus.ACTIVE, "", ""),
+        )
+        val rows = listOf(
+            listOf(JsonPrimitive("tx_id")),
+            listOf(
+                JsonPrimitive("manual-spend"),
+                JsonPrimitive("2026-12-20T12:00:00+02:00"),
+                JsonPrimitive(""),
+                JsonPrimitive("Sam"),
+                JsonPrimitive("SPEND"),
+                JsonPrimitive(35.0),
+                JsonPrimitive(35.0), // positive signed_amount entered by mistake
+            ),
+        )
+        val parsed = SheetMapper.parseTransactions(rows, "Asia/Jerusalem", children)
+        assertEquals(1, parsed.size)
+        assertEquals("c_new", parsed[0].childId)
+        assertEquals(BigDecimal("-35.00"), parsed[0].signedAmount)
+        assertEquals("2026-12", parsed[0].monthKey)
+        assertFalse(SheetMapper.isValidIsoTimestamp("not-a-date"))
+        assertTrue(SheetMapper.isValidIsoTimestamp("2026-12-20T12:00:00+02:00"))
+    }
 }

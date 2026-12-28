@@ -1,9 +1,14 @@
 package com.familyallowance.app.domain.usecase
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import kotlin.math.max
 import kotlin.math.min
 
 data class CompressedAvatar(
@@ -22,6 +27,46 @@ object AvatarCompressor {
 
     const val MAX_BASE64_CHARS = 45_000
     const val MIME_WEBP = "image/webp"
+    private const val MAX_DECODE_DIMENSION = 512
+
+    /**
+     * Safely decodes a content Uri on a background thread using a software bitmap
+     * allocator (required on Android 9+ where ImageDecoder defaults to HARDWARE)
+     * and downsamples large photos before compressing.
+     */
+    fun decodeAndCompress(context: Context, uri: Uri): CompressedAvatar {
+        val bitmap: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val maxSide = max(info.size.width, info.size.height)
+                if (maxSide > MAX_DECODE_DIMENSION) {
+                    val sample = max(1, maxSide / MAX_DECODE_DIMENSION)
+                    decoder.setTargetSampleSize(sample)
+                }
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            var sampleSize = 1
+            val maxSide = max(bounds.outWidth, bounds.outHeight)
+            while (maxSide / (sampleSize * 2) >= MAX_DECODE_DIMENSION) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            } ?: throw IllegalArgumentException("Could not open selected image")
+        }
+
+        return try {
+            compress(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     fun compress(source: Bitmap): CompressedAvatar {
         val side = min(source.width, source.height)

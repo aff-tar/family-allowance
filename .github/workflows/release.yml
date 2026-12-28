@@ -83,8 +83,18 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ github.ref_name }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "GOOGLE_WEB_CLIENT_ID secret is required for tagged releases." >&2
+            exit 1
+          fi
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Remove decoded release keystore
+        if: always()
+        run: rm -f android/release-keystore.jks
 
       - name: Generate SHA-256 checksum
         working-directory: android/app/build/outputs/apk/release

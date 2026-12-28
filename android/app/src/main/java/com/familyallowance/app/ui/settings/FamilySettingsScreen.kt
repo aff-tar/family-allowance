@@ -3,10 +3,7 @@ package com.familyallowance.app.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +49,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +78,9 @@ import com.familyallowance.app.ui.components.ChildAvatar
 import com.familyallowance.app.ui.components.QrCodeDialog
 import com.familyallowance.app.ui.components.dayShortLabel
 import com.familyallowance.app.ui.components.openSpreadsheetInBrowser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -95,12 +97,16 @@ fun FamilySettingsScreen(
     onUpdateChildAvatar: (ChildMember, String) -> Unit,
     onAddCategory: (labelEn: String, labelHe: String) -> Unit,
     onUpdateCategory: (SpendCategory, labelEn: String, labelHe: String, isActive: Boolean, sortOrder: Int) -> Unit,
+    onSwapCategoryOrder: (SpendCategory, SpendCategory) -> Unit,
     onUpdateCurrency: (code: String, symbol: String) -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeSheet: () -> Unit,
     onSignOut: () -> Unit,
+    onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val copiedMessage = stringResource(R.string.copied_to_clipboard)
     val isHebrew = LocalConfiguration.current.locales[0]?.language?.let { it == "iw" || it == "he" } == true
 
     var showQrDialog by remember { mutableStateOf(false) }
@@ -109,19 +115,21 @@ fun FamilySettingsScreen(
     var showAddChildDialog by remember { mutableStateOf(false) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
 
-    var avatarTargetChild by remember { mutableStateOf<ChildMember?>(null) }
+    var avatarTargetChildId by rememberSaveable { mutableStateOf<String?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        val target = avatarTargetChild
+        val targetId = avatarTargetChildId
+        val target = snapshot.children.firstOrNull { it.childId == targetId }
         if (uri != null && target != null) {
-            runCatching {
-                val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        AvatarCompressor.decodeAndCompress(context, uri)
+                    }
+                }.onSuccess { compressed ->
+                    onUpdateChildAvatar(target, compressed.base64)
+                }.onFailure { err ->
+                    onMessage(err.message ?: "Could not process selected photo")
                 }
-                val compressed = AvatarCompressor.compress(bmp)
-                onUpdateChildAvatar(target, compressed.base64)
             }
         }
     }
@@ -130,8 +138,17 @@ fun FamilySettingsScreen(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri != null) {
-            val content = FamilyConfigPort.exportConfigJson(snapshot.spreadsheetId)
-            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
+            scope.launch {
+                runCatching {
+                    val content = FamilyConfigPort.exportConfigJson(snapshot.spreadsheetId)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
+                            ?: error("Could not open output file")
+                    }
+                }.onFailure { err ->
+                    onMessage(err.message ?: "Export failed")
+                }
+            }
         }
     }
 
@@ -222,7 +239,7 @@ fun FamilySettingsScreen(
                                     Text(child.email.ifBlank { "—" }, style = MaterialTheme.typography.bodySmall)
                                 }
                                 IconButton(onClick = {
-                                    avatarTargetChild = child
+                                    avatarTargetChildId = child.childId
                                     avatarPicker.launch("image/*")
                                 }) {
                                     Icon(Icons.Default.PhotoCamera, contentDescription = stringResource(R.string.choose_photo))
@@ -260,7 +277,7 @@ fun FamilySettingsScreen(
                                 if (index > 0) {
                                     IconButton(onClick = {
                                         val prev = snapshot.categories[index - 1]
-                                        onUpdateCategory(cat, cat.labelEn, cat.labelHe, cat.isActive, prev.sortOrder - 1)
+                                        onSwapCategoryOrder(cat, prev)
                                     }) {
                                         Icon(Icons.Default.ArrowUpward, contentDescription = null)
                                     }
@@ -268,7 +285,7 @@ fun FamilySettingsScreen(
                                 if (index < snapshot.categories.lastIndex) {
                                     IconButton(onClick = {
                                         val next = snapshot.categories[index + 1]
-                                        onUpdateCategory(cat, cat.labelEn, cat.labelHe, cat.isActive, next.sortOrder + 1)
+                                        onSwapCategoryOrder(cat, next)
                                     }) {
                                         Icon(Icons.Default.ArrowDownward, contentDescription = null)
                                     }
@@ -370,6 +387,7 @@ fun FamilySettingsScreen(
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 val prompt = AiAssistantPromptBuilder.buildPrompt(snapshot)
                                 cm.setPrimaryClip(ClipData.newPlainText("Instinct AI Instructions", prompt))
+                                onMessage(copiedMessage)
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -397,6 +415,7 @@ fun FamilySettingsScreen(
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("Sheet ID", snapshot.spreadsheetId))
+                                onMessage(copiedMessage)
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {

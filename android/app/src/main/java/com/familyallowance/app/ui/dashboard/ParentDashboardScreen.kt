@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -128,7 +129,7 @@ fun ParentDashboardScreen(
                                 fillCardHeight = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(perCardHeight),
+                                    .heightIn(min = perCardHeight),
                                 onOpenChild = { onOpenChild(child) },
                                 onQuickDeposit = { onQuickDeposit(child) },
                                 onQuickSpend = { onQuickSpend(child) },
@@ -149,7 +150,7 @@ fun ParentDashboardScreen(
                         verticalArrangement = Arrangement.spacedBy(gap),
                     ) {
                         item { Spacer(modifier = Modifier.height(4.dp)) }
-                        items(visibleChildren, key = { it.childId }) { child ->
+                        items(visibleChildren, key = { "${it.childId}_${it.sheetRowIndex}" }) { child ->
                             ChildDashboardCard(
                                 child = child,
                                 balance = snapshot.balancesByChildId[child.childId] ?: BigDecimal.ZERO,
@@ -197,26 +198,14 @@ private fun ChildDashboardCard(
         modifier = modifier.clickable(onClick = onOpenChild),
     ) {
         Column(
-            modifier = if (fillCardHeight) {
-                Modifier
-                    .fillMaxSize()
-                    .padding(18.dp)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
-            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
             verticalArrangement = if (fillCardHeight) Arrangement.SpaceBetween else Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = if (fillCardHeight) {
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                } else {
-                    Modifier.fillMaxWidth()
-                },
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 ChildAvatar(name = child.name, avatar = avatar, size = avatarSize)
                 Spacer(modifier = Modifier.width(16.dp))

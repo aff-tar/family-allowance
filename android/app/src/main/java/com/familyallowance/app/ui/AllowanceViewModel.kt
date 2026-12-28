@@ -191,6 +191,12 @@ class AllowanceViewModel(
                     is SheetsAuthResult.NeedsConsent -> _uiState.value = AppUiState.NeedsConsent(auth.pendingIntent)
                     is SheetsAuthResult.Authorized -> loadSnapshotInternal(email, displayName, spreadsheetId)
                 }
+            } catch (e: SheetException.Forbidden) {
+                _uiState.value = AppUiState.AccessDenied(
+                    email = email,
+                    spreadsheetId = spreadsheetId,
+                    details = e.message,
+                )
             } catch (e: Exception) {
                 _snackbarMessage.value = e.message ?: "Authorization failed"
                 _uiState.value = AppUiState.NeedsSheetLink
@@ -257,16 +263,25 @@ class AllowanceViewModel(
         }
     }
 
+    fun reportMessage(message: String) {
+        _snackbarMessage.value = message
+    }
+
     private fun runMutation(action: suspend (FamilySnapshot, String) -> Unit) {
         val ready = _uiState.value as? AppUiState.Ready ?: return
+        if (_isRefreshing.value) return
+        val displayName = sessionStore.getSession().displayName
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
                 action(ready.snapshot, ready.signedInEmail)
-                loadSnapshotInternal(ready.signedInEmail, "", ready.snapshot.spreadsheetId, keepCurrentOnError = true)
+                loadSnapshotInternal(ready.signedInEmail, displayName, ready.snapshot.spreadsheetId, keepCurrentOnError = true)
+            } catch (e: SheetException.Unauthenticated) {
+                _uiState.value = AppUiState.NeedsSignIn
+                _snackbarMessage.value = e.message
             } catch (e: SheetException.ConcurrencyConflict) {
                 _snackbarMessage.value = e.message ?: "Updated concurrently; refreshed."
-                loadSnapshotInternal(ready.signedInEmail, "", ready.snapshot.spreadsheetId, keepCurrentOnError = true)
+                loadSnapshotInternal(ready.signedInEmail, displayName, ready.snapshot.spreadsheetId, keepCurrentOnError = true)
             } catch (e: Exception) {
                 _snackbarMessage.value = e.message ?: "Operation failed"
             } finally {
@@ -340,6 +355,9 @@ class AllowanceViewModel(
     ) = runMutation { snap, _ ->
         repository.updateCategory(snap, original, labelEn, labelHe, isActive, sortOrder)
     }
+
+    fun swapCategoryOrder(first: SpendCategory, second: SpendCategory) =
+        runMutation { snap, _ -> repository.swapCategoryOrder(snap, first, second) }
 
     fun updateCurrency(code: String, symbol: String) =
         runMutation { snap, actor -> repository.updateCurrency(snap, actor, code, symbol) }

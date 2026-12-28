@@ -223,4 +223,30 @@ describe('WeeklyAllowance.gs', () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(res).toEqual({ triggerHour: 0, timezone: 'Asia/Jerusalem' });
   });
+
+  it('parseBoolean accepts TRUE, YES, and 1 (parity with Android SheetMapper)', () => {
+    expect(script.parseBoolean(true)).toBe(true);
+    expect(script.parseBoolean('true')).toBe(true);
+    expect(script.parseBoolean('YES')).toBe(true);
+    expect(script.parseBoolean('1')).toBe(true);
+    expect(script.parseBoolean(1)).toBe(true);
+    expect(script.parseBoolean('FALSE')).toBe(false);
+    expect(script.parseBoolean('0')).toBe(false);
+    expect(script.parseBoolean(null)).toBe(false);
+  });
+
+  it('handles missing active spreadsheet and invalid timezone safely', () => {
+    globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => null };
+    globalThis.LockService = {
+      getScriptLock: () => ({ waitLock: vi.fn(), releaseLock: vi.fn() }),
+    };
+
+    expect(script.runWeeklyAllowances().appendedCount).toBe(0);
+    expect(script.runManualDryCheck()).toBeNull();
+    expect(() => script.installDailyTrigger()).toThrow(/No active spreadsheet/);
+
+    const parts = script.getDatePartsInTimezone(new Date('2026-12-26T22:30:00Z'), 'Invalid/Zone');
+    expect(parts.year).toBe(2026);
+    expect(parts.isoDayOfWeek).toBe(7);
+  });
 });

@@ -9,7 +9,7 @@ set -euo pipefail
 #   RCLONE_REMOTE="gdrive:family-allowance-secrets" ./scripts/backup-private-secrets.sh pull
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REMOTE="${RCLONE_REMOTE:-gdrive:family-allowance-secrets}"
+REMOTE="${RCLONE_REMOTE:-gdrive-crypt:family-allowance-secrets}"
 ACTION="${1:-}"
 
 if ! command -v rclone >/dev/null 2>&1; then
@@ -17,8 +17,16 @@ if ! command -v rclone >/dev/null 2>&1; then
   exit 1
 fi
 
+REMOTE_NAME="${REMOTE%%:*}:"
 case "$ACTION" in
   push)
+    if ! rclone listremotes --long 2>/dev/null | grep -qE "^${REMOTE_NAME}[[:space:]]+crypt"; then
+      if [ "${ALLOW_PLAINTEXT_BACKUP:-0}" != "1" ]; then
+        echo "ERROR: '$REMOTE' is not an rclone crypt remote." >&2
+        echo "Use an encrypted remote, or set ALLOW_PLAINTEXT_BACKUP=1 after verifying the folder is private." >&2
+        exit 1
+      fi
+    fi
     if [ -f "$ROOT_DIR/.env" ]; then
       rclone copyto "$ROOT_DIR/.env" "$REMOTE/.env"
       echo "Uploaded .env to $REMOTE/.env"

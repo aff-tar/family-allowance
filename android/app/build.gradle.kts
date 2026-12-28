@@ -111,12 +111,12 @@ android {
         buildConfigField(
             "int",
             "DEFAULT_WEEKLY_DAY",
-            (config["DEFAULT_WEEKLY_DAY"]?.toIntOrNull() ?: 7).toString()
+            (config["DEFAULT_WEEKLY_DAY"]?.toIntOrNull()?.coerceIn(1, 7) ?: 7).toString()
         )
         buildConfigField(
             "int",
             "DEFAULT_WEEKLY_TRIGGER_HOUR",
-            (config["DEFAULT_WEEKLY_TRIGGER_HOUR"]?.toIntOrNull() ?: 0).toString()
+            (config["DEFAULT_WEEKLY_TRIGGER_HOUR"]?.toIntOrNull()?.coerceIn(0, 23) ?: 0).toString()
         )
     }
 

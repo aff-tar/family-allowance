@@ -154,4 +154,23 @@ class OptimisticLockAndRetryTest {
         assertTrue(caught is SheetException.Forbidden)
         assertTrue(caught!!.message!!.contains("myaccount.google.com/permissions"))
     }
+
+    @Test
+    fun wrapsNonIoExceptionFromTokenProviderAsIoExceptionWithoutCrashingOkHttp() = runTest {
+        val api = SheetsHttpClientFactory.createSheetsApi(
+            baseUrl = server.url("/").toString(),
+            tokenProvider = object : AccessTokenProvider {
+                override suspend fun getAccessToken(accountEmail: String): String {
+                    throw SheetException.Forbidden("Checkbox not ticked")
+                }
+                override suspend fun invalidateToken(token: String) {}
+            },
+            accountEmailProvider = { "parent@example.com" },
+        )
+        val caught = runCatching {
+            executeSheetsCall { api.getRangeValues("sheet1", "Settings!A1:D10") }
+        }.exceptionOrNull()
+        assertTrue("Expected Forbidden, got $caught (cause=${caught?.cause})", caught is SheetException.Forbidden)
+        assertEquals("Checkbox not ticked", caught!!.message)
+    }
 }

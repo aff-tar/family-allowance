@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,10 +97,21 @@ private fun AllowanceAppRoot(
         vm.onConsentResult(res.resultCode == Activity.RESULT_OK)
     }
 
+    var consentLaunched by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(uiState) {
         val state = uiState
         if (state is AppUiState.NeedsConsent) {
-            consentLauncher.launch(IntentSenderRequest.Builder(state.pendingIntent.intentSender).build())
+            if (!consentLaunched) {
+                consentLaunched = true
+                runCatching {
+                    consentLauncher.launch(IntentSenderRequest.Builder(state.pendingIntent.intentSender).build())
+                }.onFailure {
+                    consentLaunched = false
+                    vm.onConsentResult(false)
+                }
+            }
+        } else {
+            consentLaunched = false
         }
     }
 
@@ -137,6 +149,7 @@ private fun AllowanceAppRoot(
                         signedInEmail = state.email,
                         signedInName = state.displayName,
                         onInitialize = { vm.completeInitialization(it) },
+                        onMessage = { vm.reportMessage(it) },
                     )
                 }
 
@@ -251,6 +264,10 @@ private fun ParentNavGraph(
                     onQuickSpend = { spendTarget = child },
                     onEditTransaction = { tx -> editTxTarget = tx },
                 )
+            } else {
+                LaunchedEffect(childId) {
+                    navController.popBackStack()
+                }
             }
         }
 
@@ -267,10 +284,12 @@ private fun ParentNavGraph(
                 onUpdateChildAvatar = { child, b64 -> vm.updateChildAvatar(child, b64) },
                 onAddCategory = { en, he -> vm.addCategory(en, he) },
                 onUpdateCategory = { orig, en, he, act, sort -> vm.updateCategory(orig, en, he, act, sort) },
+                onSwapCategoryOrder = { first, second -> vm.swapCategoryOrder(first, second) },
                 onUpdateCurrency = { code, sym -> vm.updateCurrency(code, sym) },
                 onChangeLanguage = { vm.setLanguage(it) },
                 onChangeSheet = { vm.changeLinkedSheet() },
                 onSignOut = { vm.signOut() },
+                onMessage = { vm.reportMessage(it) },
             )
         }
     }

@@ -42,7 +42,7 @@ PATTERNS=(
 )
 
 for pat in "${PATTERNS[@]}"; do
-  if grep -rnE -- "$pat" "${SCAN_FILES[@]}" 2>/dev/null; then
+  if grep -rnIE -- "$pat" "${SCAN_FILES[@]}" 2>/dev/null; then
     echo "FAIL: Sensitive pattern matched in tracked files: $pat" >&2
     FAIL=1
   fi
@@ -54,7 +54,7 @@ while IFS= read -r match; do
     echo "FAIL: Personal home path found in tracked file: $match" >&2
     FAIL=1
   fi
-done < <(grep -rnE '/home/[a-zA-Z0-9._-]+/' "${SCAN_FILES[@]}" 2>/dev/null || true)
+done < <(grep -rnIE '/home/[a-zA-Z0-9._-]+/' "${SCAN_FILES[@]}" 2>/dev/null || true)
 
 # 3. Dynamically verify private values from local untracked .env do not leak into tracked files
 if [ -f ".env" ]; then
@@ -63,6 +63,11 @@ if [ -f ".env" ]; then
     [[ -z "${key:-}" || "$key" =~ ^# ]] && continue
     case "$key" in
       GOOGLE_WEB_CLIENT_ID|DEFAULT_PARENTS|DEFAULT_CHILDREN)
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+        if [[ "$val" =~ ^\".*\"$ || "$val" =~ ^\'.*\'$ ]]; then
+          val="${val:1:${#val}-2}"
+        fi
         IFS=',' read -ra TOKENS <<< "$val"
         for tok in "${TOKENS[@]}"; do
           tok="${tok#"${tok%%[![:space:]]*}"}"
@@ -71,7 +76,7 @@ if [ -f ".env" ]; then
           if [[ "$tok" =~ ^($GENERIC_WORDS)$ ]]; then
             continue
           fi
-          if grep -rnF -- "$tok" "${SCAN_FILES[@]}" 2>/dev/null; then
+          if grep -rnIF -- "$tok" "${SCAN_FILES[@]}" 2>/dev/null; then
             echo "FAIL: Private .env token '$tok' (from $key) leaked into tracked files!" >&2
             FAIL=1
           fi
