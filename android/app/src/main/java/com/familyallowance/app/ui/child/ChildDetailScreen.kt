@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.familyallowance.app.R
 import com.familyallowance.app.domain.math.MoneyFormatter
@@ -196,8 +197,11 @@ fun ChildDetailScreen(
                                     text = weeklyLabel,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             BalanceText(
                                 amount = balance,
                                 currencySymbol = currency,

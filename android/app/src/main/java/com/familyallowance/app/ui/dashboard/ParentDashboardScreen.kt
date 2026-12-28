@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.familyallowance.app.R
@@ -111,7 +112,6 @@ fun ParentDashboardScreen(
                 val fitToScreen = visibleChildren.isNotEmpty() && perCardHeight >= 196.dp
 
                 if (fitToScreen) {
-                    val avatarSize = (perCardHeight * 0.42f).coerceIn(88.dp, 136.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -125,11 +125,8 @@ fun ParentDashboardScreen(
                                 balance = snapshot.balancesByChildId[child.childId] ?: BigDecimal.ZERO,
                                 avatar = snapshot.avatarsByChildId[child.childId],
                                 currency = currency,
-                                avatarSize = avatarSize,
-                                fillCardHeight = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = perCardHeight),
+                                minCardHeight = perCardHeight,
+                                modifier = Modifier.fillMaxWidth(),
                                 onOpenChild = { onOpenChild(child) },
                                 onQuickDeposit = { onQuickDeposit(child) },
                                 onQuickSpend = { onQuickSpend(child) },
@@ -156,8 +153,7 @@ fun ParentDashboardScreen(
                                 balance = snapshot.balancesByChildId[child.childId] ?: BigDecimal.ZERO,
                                 avatar = snapshot.avatarsByChildId[child.childId],
                                 currency = currency,
-                                avatarSize = 88.dp,
-                                fillCardHeight = false,
+                                minCardHeight = null,
                                 modifier = Modifier.fillMaxWidth(),
                                 onOpenChild = { onOpenChild(child) },
                                 onQuickDeposit = { onQuickDeposit(child) },
@@ -186,32 +182,48 @@ private fun ChildDashboardCard(
     balance: BigDecimal,
     avatar: AvatarRecord?,
     currency: String,
-    avatarSize: Dp,
-    fillCardHeight: Boolean,
+    minCardHeight: Dp?,
     modifier: Modifier = Modifier,
     onOpenChild: () -> Unit,
     onQuickDeposit: () -> Unit,
     onQuickSpend: () -> Unit,
 ) {
     val isArchived = child.status == ChildStatus.ARCHIVED
+    val useVerticalHero = minCardHeight != null && minCardHeight >= 312.dp
+    val weeklyLabel = if (child.weeklyEnabled) {
+        stringResource(
+            R.string.weekly_badge,
+            MoneyFormatter.format(child.weeklyAmount, currency),
+            dayShortLabel(child.weeklyDay),
+        )
+    } else {
+        stringResource(R.string.weekly_off)
+    }
+
     Card(
         modifier = modifier.clickable(onClick = onOpenChild),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = if (fillCardHeight) Arrangement.SpaceBetween else Arrangement.spacedBy(14.dp),
+                .let { if (minCardHeight != null) it.heightIn(min = minCardHeight) else it }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalAlignment = if (useVerticalHero) Alignment.CenterHorizontally else Alignment.Start,
+            verticalArrangement = when {
+                isArchived && minCardHeight != null -> Arrangement.Center
+                minCardHeight != null -> Arrangement.SpaceBetween
+                else -> Arrangement.spacedBy(14.dp)
+            },
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            if (useVerticalHero) {
+                val avatarSize = (minCardHeight!! - 216.dp).coerceIn(96.dp, 148.dp)
                 ChildAvatar(name = child.name, avatar = avatar, size = avatarSize)
-                Spacer(modifier = Modifier.width(16.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -221,6 +233,9 @@ private fun ChildDashboardCard(
                             text = child.name,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (isArchived) {
                             AssistChip(
@@ -234,20 +249,66 @@ private fun ChildDashboardCard(
                         currencySymbol = currency,
                         style = MaterialTheme.typography.headlineMedium,
                     )
-                    val weeklyLabel = if (child.weeklyEnabled) {
-                        stringResource(
-                            R.string.weekly_badge,
-                            MoneyFormatter.format(child.weeklyAmount, currency),
-                            dayShortLabel(child.weeklyDay),
-                        )
-                    } else {
-                        stringResource(R.string.weekly_off)
-                    }
                     Text(
                         text = weeklyLabel,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+            } else {
+                val avatarSize = if (minCardHeight != null) {
+                    (minCardHeight * 0.36f).coerceIn(80.dp, 108.dp)
+                } else {
+                    84.dp
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let {
+                            if (!isArchived && minCardHeight != null) it.padding(bottom = 14.dp) else it
+                        },
+                ) {
+                    ChildAvatar(name = child.name, avatar = avatar, size = avatarSize)
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = child.name,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isArchived) {
+                                AssistChip(
+                                    onClick = {},
+                                    label = { Text(stringResource(R.string.archived_badge)) },
+                                )
+                            }
+                        }
+                        BalanceText(
+                            amount = balance,
+                            currencySymbol = currency,
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Text(
+                            text = weeklyLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
