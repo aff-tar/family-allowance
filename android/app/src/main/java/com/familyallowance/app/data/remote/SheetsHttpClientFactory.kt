@@ -4,6 +4,9 @@ import com.familyallowance.app.data.auth.AccessTokenProvider
 import com.familyallowance.app.domain.model.SheetException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -112,9 +115,7 @@ suspend fun <T> executeSheetsCall(
 
         when (code) {
             401 -> throw SheetException.Unauthenticated("Google Sheets authorization expired (401)")
-            403 -> throw SheetException.Forbidden(
-                "Permission denied (403). Ask a parent to share the Google Sheet with your account."
-            )
+            403 -> throw SheetException.Forbidden(formatForbiddenMessage(errorBody))
             429, 503 -> {
                 if (attempt >= maxRateLimitRetries) {
                     throw SheetException.RateLimited("Google Sheets API rate limit ($code)")
@@ -126,5 +127,51 @@ suspend fun <T> executeSheetsCall(
             }
             else -> throw SheetException.Network("Google Sheets API error ($code): $errorBody")
         }
+    }
+}
+
+internal fun formatForbiddenMessage(errorBody: String): String {
+    val parsed = runCatching {
+        SheetsHttpClientFactory.json.parseToJsonElement(errorBody).jsonObject["error"]?.jsonObject
+    }.getOrNull()
+
+    val apiMessage = parsed?.get("message")?.jsonPrimitive?.content.orEmpty().trim()
+    val errorReasons = buildList {
+        parsed?.get("errors")?.jsonArray?.forEach { elem ->
+            elem.jsonObject["reason"]?.jsonPrimitive?.content?.let(::add)
+        }
+        parsed?.get("details")?.jsonArray?.forEach { elem ->
+            elem.jsonObject["reason"]?.jsonPrimitive?.content?.let(::add)
+        }
+    }
+
+    val normalizedMsg = apiMessage.lowercase()
+    val normalizedBody = errorBody.lowercase()
+
+    val isInsufficientScope =
+        errorReasons.any { it.equals("ACCESS_TOKEN_SCOPE_INSUFFICIENT", ignoreCase = true) } ||
+            "insufficient authentication scopes" in normalizedMsg ||
+            "access_token_scope_insufficient" in normalizedBody
+
+    if (isInsufficientScope) {
+        return "Google Sheets permission was not granted. Open myaccount.google.com/permissions, remove Family Allowance, retry in the app, and check the Google Sheets box."
+    }
+
+    val isServiceDisabled =
+        errorReasons.any {
+            it.equals("SERVICE_DISABLED", ignoreCase = true) ||
+                it.equals("accessNotConfigured", ignoreCase = true)
+        } ||
+            "has not been used in project" in normalizedMsg ||
+            "is disabled" in normalizedMsg
+
+    if (isServiceDisabled) {
+        return "Google Sheets API is disabled in your Google Cloud project. Enable it under APIs & Services -> Library and wait a minute."
+    }
+
+    return if (apiMessage.isNotBlank()) {
+        "Permission denied (403). Ask a parent to share the Google Sheet with your account. ($apiMessage)"
+    } else {
+        "Permission denied (403). Ask a parent to share the Google Sheet with your account."
     }
 }

@@ -3,6 +3,7 @@ package com.familyallowance.app
 import com.familyallowance.app.data.auth.AccessTokenProvider
 import com.familyallowance.app.data.remote.SheetsHttpClientFactory
 import com.familyallowance.app.data.remote.executeSheetsCall
+import com.familyallowance.app.data.remote.formatForbiddenMessage
 import com.familyallowance.app.data.sheet.OptimisticLockGuard
 import com.familyallowance.app.domain.model.SheetException
 import kotlinx.coroutines.test.runTest
@@ -10,6 +11,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -100,5 +102,56 @@ class OptimisticLockAndRetryTest {
             expectedUpdatedAt = "2026-12-01T00:00:00Z",
             updatedAtColumnIndex = 12,
         )
+    }
+
+    @Test
+    fun formatsForbiddenMessagesForScopeDisabledApiAndSheetAccess() {
+        val scopeError = """
+            {"error":{"code":403,"message":"Request had insufficient authentication scopes.","details":[{"reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}
+        """.trimIndent()
+        val scopeMsg = formatForbiddenMessage(scopeError)
+        assertTrue(scopeMsg.contains("myaccount.google.com/permissions"))
+        assertTrue(scopeMsg.contains("check the Google Sheets box"))
+
+        val disabledError = """
+            {"error":{"code":403,"message":"Google Sheets API has not been used in project 123 before or it is disabled.","details":[{"reason":"SERVICE_DISABLED"}]}}
+        """.trimIndent()
+        val disabledMsg = formatForbiddenMessage(disabledError)
+        assertTrue(disabledMsg.contains("Google Sheets API is disabled"))
+
+        val shareError = """
+            {"error":{"code":403,"message":"The caller does not have permission","errors":[{"reason":"forbidden"}]}}
+        """.trimIndent()
+        val shareMsg = formatForbiddenMessage(shareError)
+        assertTrue(shareMsg.contains("Ask a parent to share the Google Sheet"))
+        assertTrue(shareMsg.contains("The caller does not have permission"))
+
+        val nonObjectError = """{"error":"forbidden"}"""
+        assertEquals(
+            "Permission denied (403). Ask a parent to share the Google Sheet with your account.",
+            formatForbiddenMessage(nonObjectError),
+        )
+    }
+
+    @Test
+    fun executeSheetsCallSurfacesScopeErrorOn403() = runTest {
+        val api = SheetsHttpClientFactory.createSheetsApi(
+            baseUrl = server.url("/").toString(),
+            tokenProvider = object : AccessTokenProvider {
+                override suspend fun getAccessToken(accountEmail: String) = "tok"
+                override suspend fun invalidateToken(token: String) {}
+            },
+            accountEmailProvider = { "parent@example.com" },
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(403).setBody(
+                """{"error":{"code":403,"message":"Request had insufficient authentication scopes.","details":[{"reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}"""
+            )
+        )
+        val caught = runCatching {
+            executeSheetsCall { api.getRangeValues("sheet1", "Settings!A1:D10") }
+        }.exceptionOrNull()
+        assertTrue(caught is SheetException.Forbidden)
+        assertTrue(caught!!.message!!.contains("myaccount.google.com/permissions"))
     }
 }

@@ -104,6 +104,13 @@ class GoogleAuthManager(
             return SheetsAuthResult.NeedsConsent(pendingIntent)
         }
 
+        if (SHEETS_SCOPE !in authResult.grantedScopes) {
+            authResult.accessToken?.let { invalidateToken(it) }
+            throw SheetException.Forbidden(
+                "Google Sheets permission was not granted. Check the Google Sheets permission box during sign-in (or revoke Family Allowance at myaccount.google.com/permissions and retry)."
+            )
+        }
+
         val token = authResult.accessToken
             ?: throw SheetException.Unauthenticated("No Sheets access token returned")
         return SheetsAuthResult.Authorized(token)
