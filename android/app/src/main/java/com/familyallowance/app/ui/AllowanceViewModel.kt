@@ -33,11 +33,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface AppUiState {
     data object NeedsSignIn : AppUiState
     data object NeedsSheetLink : AppUiState
-    data class NeedsConsent(val pendingIntent: PendingIntent) : AppUiState
+    data class NeedsConsent(val pendingIntent: PendingIntent, val requestId: Long) : AppUiState
     data class Loading(val message: String = "") : AppUiState
     data class NeedsInitialization(val spreadsheetId: String, val email: String, val displayName: String) : AppUiState
     data class AccessDenied(val email: String, val spreadsheetId: String, val details: String? = null) : AppUiState
@@ -60,8 +61,10 @@ class AllowanceViewModel(
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
     private val sessionGeneration = AtomicInteger(0)
+    private val consentRequestCounter = AtomicLong(0L)
     private val mutationMutex = Mutex()
     private var activeLoadJob: Job? = null
+    private var pendingCreateSheetAfterConsent = false
 
     val language: StateFlow<AppLanguage> = sessionStore.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppLanguage.SYSTEM)
@@ -114,11 +117,15 @@ class AllowanceViewModel(
     fun onConsentResult(granted: Boolean) {
         val session = sessionStore.getSession()
         if (!granted) {
+            pendingCreateSheetAfterConsent = false
             _uiState.value = AppUiState.NeedsSignIn
             _snackbarMessage.value = "Google Sheets permission is required"
             return
         }
-        if (session.spreadsheetId.isBlank()) {
+        if (pendingCreateSheetAfterConsent) {
+            pendingCreateSheetAfterConsent = false
+            createNewFamilySheet()
+        } else if (session.spreadsheetId.isBlank()) {
             _uiState.value = AppUiState.NeedsSheetLink
         } else {
             authorizeAndLoad(session.email, session.displayName, session.spreadsheetId)
@@ -142,13 +149,24 @@ class AllowanceViewModel(
             _uiState.value = AppUiState.NeedsSignIn
             return
         }
-        viewModelScope.launch {
+        val gen = cancelActiveSessionWork()
+        activeLoadJob = viewModelScope.launch {
             _uiState.value = AppUiState.Loading()
             try {
                 when (val auth = authManager.authorizeSheets(session.email)) {
-                    is SheetsAuthResult.NeedsConsent -> _uiState.value = AppUiState.NeedsConsent(auth.pendingIntent)
+                    is SheetsAuthResult.NeedsConsent -> {
+                        if (gen == sessionGeneration.get()) {
+                            pendingCreateSheetAfterConsent = true
+                            _uiState.value = AppUiState.NeedsConsent(
+                                pendingIntent = auth.pendingIntent,
+                                requestId = consentRequestCounter.incrementAndGet(),
+                            )
+                        }
+                    }
                     is SheetsAuthResult.Authorized -> {
+                        pendingCreateSheetAfterConsent = false
                         val sheetId = repository.createNewSpreadsheet()
+                        if (gen != sessionGeneration.get()) return@launch
                         sessionStore.saveSpreadsheetId(sheetId)
                         _uiState.value = AppUiState.NeedsInitialization(
                             spreadsheetId = sheetId,
@@ -157,9 +175,14 @@ class AllowanceViewModel(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _uiState.value = AppUiState.NeedsSheetLink
-                _snackbarMessage.value = e.message ?: "Failed to create Google Sheet"
+                if (gen == sessionGeneration.get()) {
+                    pendingCreateSheetAfterConsent = false
+                    _uiState.value = AppUiState.NeedsSheetLink
+                    _snackbarMessage.value = e.message ?: "Failed to create Google Sheet"
+                }
             }
         }
     }
@@ -223,7 +246,12 @@ class AllowanceViewModel(
             try {
                 when (val auth = authManager.authorizeSheets(email)) {
                     is SheetsAuthResult.NeedsConsent -> {
-                        if (gen == sessionGeneration.get()) _uiState.value = AppUiState.NeedsConsent(auth.pendingIntent)
+                        if (gen == sessionGeneration.get()) {
+                            _uiState.value = AppUiState.NeedsConsent(
+                                pendingIntent = auth.pendingIntent,
+                                requestId = consentRequestCounter.incrementAndGet(),
+                            )
+                        }
                     }
                     is SheetsAuthResult.Authorized -> loadSnapshotInternal(gen, email, displayName, spreadsheetId)
                 }
@@ -287,12 +315,14 @@ class AllowanceViewModel(
     }
 
     fun changeLinkedSheet() {
+        pendingCreateSheetAfterConsent = false
         cancelActiveSessionWork()
         sessionStore.clearSpreadsheetId()
         _uiState.value = AppUiState.NeedsSheetLink
     }
 
     fun signOut() {
+        pendingCreateSheetAfterConsent = false
         cancelActiveSessionWork()
         viewModelScope.launch {
             authManager.signOut()

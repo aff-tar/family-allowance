@@ -250,6 +250,46 @@ describe('WeeklyAllowance.gs', () => {
     expect(parts.isoDayOfWeek).toBe(7);
   });
 
+  it('uses atomic appendRow when available to avoid overwriting concurrent parent appends', () => {
+    const appendRow = vi.fn();
+    const txSheet = {
+      getDataRange: () => ({ getValues: () => [['tx_id']] }),
+      appendRow,
+    };
+    const fakeSs = {
+      getSheetByName: (name) => {
+        if (name === 'Settings') {
+          return makeSheet([
+            ['key', 'value'],
+            ['initialized', true],
+            ['timezone', 'Asia/Jerusalem'],
+          ]);
+        }
+        if (name === 'Children') {
+          return makeSheet([
+            ['child_id', 'name', 'email', 'weekly_amount', 'weekly_day', 'weekly_enabled', 'has_avatar', 'status'],
+            ['c1', 'Child 1', '', 50, 7, true, false, 'active'],
+          ]);
+        }
+        if (name === 'Transactions') return txSheet;
+        return null;
+      },
+    };
+    globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => fakeSs };
+    globalThis.LockService = {
+      getScriptLock: () => ({ waitLock: vi.fn(), releaseLock: vi.fn() }),
+    };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-26T22:05:00Z'));
+
+    const res = script.runWeeklyAllowances();
+    expect(res.appendedCount).toBe(1);
+    expect(appendRow).toHaveBeenCalledTimes(1);
+    expect(appendRow.mock.calls[0][0]).toHaveLength(14);
+
+    vi.useRealTimers();
+  });
+
   it('expands Transactions sheet via insertRowsAfter when max rows would be exceeded', () => {
     const insertRowsAfter = vi.fn();
     const txSheet = {

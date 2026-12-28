@@ -55,7 +55,8 @@ class SessionStore(private val context: Context) {
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
             )
         }.getOrElse {
-            context.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+            // Use a distinct filename so transient Keystore errors never mix plaintext into the encrypted XML file
+            context.getSharedPreferences("${SECURE_PREFS_NAME}_fallback", Context.MODE_PRIVATE)
         }
     }
 

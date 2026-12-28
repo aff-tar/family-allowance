@@ -119,6 +119,11 @@ data class BatchUpdateValuesRequestDto(
 )
 
 @Serializable
+data class BatchClearValuesRequestDto(
+    val ranges: List<String>,
+)
+
+@Serializable
 data class AppendValuesResponseDto(
     val spreadsheetId: String? = null,
     val updates: UpdatedRangeInfoDto? = null,

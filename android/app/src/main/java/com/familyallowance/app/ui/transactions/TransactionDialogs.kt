@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.familyallowance.app.R
+import com.familyallowance.app.data.sheet.SheetMapper
 import com.familyallowance.app.domain.math.MoneyFormatter
 import com.familyallowance.app.domain.math.MonthlySummaryCalculator
 import com.familyallowance.app.domain.model.AllowanceTransaction
@@ -214,6 +215,7 @@ fun EditTransactionDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val parsedAmount = FormValidator.parsePositiveAmount(amountText)
+    val timestampValid = timestampIso.isBlank() || SheetMapper.isValidIsoTimestamp(timestampIso)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -258,6 +260,7 @@ fun EditTransactionDialog(
                     value = timestampIso,
                     onValueChange = { timestampIso = it },
                     label = { Text("ISO Timestamp") },
+                    isError = !timestampValid,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -285,7 +288,7 @@ fun EditTransactionDialog(
         confirmButton = {
             TextButton(
                 onClick = { parsedAmount?.let { onSave(it, categoryCode, description, timestampIso) } },
-                enabled = parsedAmount != null,
+                enabled = parsedAmount != null && timestampValid,
             ) {
                 Text(stringResource(R.string.save))
             }

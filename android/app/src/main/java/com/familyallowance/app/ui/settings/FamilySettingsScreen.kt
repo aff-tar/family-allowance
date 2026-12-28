@@ -111,6 +111,7 @@ fun FamilySettingsScreen(
 
     var showQrDialog by remember { mutableStateOf(false) }
     var showAddParentDialog by remember { mutableStateOf(false) }
+    var removeParentTarget by remember { mutableStateOf<ParentMember?>(null) }
     var editingChild by remember { mutableStateOf<ChildMember?>(null) }
     var showAddChildDialog by remember { mutableStateOf(false) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
@@ -196,7 +197,7 @@ fun FamilySettingsScreen(
                                     Text(parent.email, style = MaterialTheme.typography.bodySmall)
                                 }
                                 if (activeParents.size > 1) {
-                                    TextButton(onClick = { onDeactivateParent(parent) }) {
+                                    TextButton(onClick = { removeParentTarget = parent }) {
                                         Text(stringResource(R.string.remove_parent))
                                     }
                                 }
@@ -445,6 +446,29 @@ fun FamilySettingsScreen(
             onSave = { name, email ->
                 showAddParentDialog = false
                 onAddParent(name, email)
+            },
+        )
+    }
+
+    removeParentTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { removeParentTarget = null },
+            title = { Text(stringResource(R.string.remove_parent)) },
+            text = { Text("${target.name} (${target.email})") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        removeParentTarget = null
+                        onDeactivateParent(target)
+                    },
+                ) {
+                    Text(stringResource(R.string.remove_parent), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeParentTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
             },
         )
     }

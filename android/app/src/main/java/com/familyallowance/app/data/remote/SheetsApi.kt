@@ -32,7 +32,7 @@ interface SheetsApi {
         @Path("spreadsheetId") spreadsheetId: String,
         @Query("ranges") ranges: List<String>,
         @Query("valueRenderOption") valueRenderOption: String = "UNFORMATTED_VALUE",
-        @Query("dateTimeRenderOption") dateTimeRenderOption: String = "FORMATTED_STRING",
+        @Query("dateTimeRenderOption") dateTimeRenderOption: String = "SERIAL_NUMBER",
     ): Response<BatchGetValuesResponseDto>
 
     @GET("v4/spreadsheets/{spreadsheetId}/values/{range}")
@@ -40,7 +40,7 @@ interface SheetsApi {
         @Path("spreadsheetId") spreadsheetId: String,
         @Path("range", encoded = true) range: String,
         @Query("valueRenderOption") valueRenderOption: String = "UNFORMATTED_VALUE",
-        @Query("dateTimeRenderOption") dateTimeRenderOption: String = "FORMATTED_STRING",
+        @Query("dateTimeRenderOption") dateTimeRenderOption: String = "SERIAL_NUMBER",
     ): Response<ValueRangeDto>
 
     @POST("v4/spreadsheets/{spreadsheetId}/values/{range}:append")
@@ -64,5 +64,11 @@ interface SheetsApi {
     suspend fun batchUpdateValues(
         @Path("spreadsheetId") spreadsheetId: String,
         @Body body: BatchUpdateValuesRequestDto,
+    ): Response<Unit>
+
+    @POST("v4/spreadsheets/{spreadsheetId}/values:batchClear")
+    suspend fun batchClearValues(
+        @Path("spreadsheetId") spreadsheetId: String,
+        @Body body: BatchClearValuesRequestDto,
     ): Response<Unit>
 }

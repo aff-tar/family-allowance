@@ -94,9 +94,9 @@ object AvatarCompressor {
                 try {
                     for (quality in qualities) {
                         val out = ByteArrayOutputStream()
-                        scaled.compress(format, quality, out)
+                        if (!scaled.compress(format, quality, out)) continue
                         val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                        if (encoded.length < MAX_BASE64_CHARS) {
+                        if (encoded.isNotEmpty() && encoded.length < MAX_BASE64_CHARS) {
                             return CompressedAvatar(
                                 mimeType = MIME_WEBP,
                                 base64 = encoded,

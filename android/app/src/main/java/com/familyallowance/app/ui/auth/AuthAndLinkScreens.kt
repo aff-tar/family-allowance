@@ -108,7 +108,18 @@ fun LinkOrCreateSheetScreen(
             scope.launch {
                 val sheetId = withContext(Dispatchers.IO) {
                     runCatching {
-                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        val maxBytes = 65_536
+                        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val buffer = ByteArray(maxBytes + 1)
+                            var total = 0
+                            while (total < buffer.size) {
+                                val read = stream.read(buffer, total, buffer.size - total)
+                                if (read <= 0) break
+                                total += read
+                            }
+                            if (total > maxBytes) return@use null
+                            String(buffer, 0, total, Charsets.UTF_8)
+                        }
                         raw?.let { FamilyConfigPort.parseConfigJson(it) }
                     }.getOrNull()
                 }

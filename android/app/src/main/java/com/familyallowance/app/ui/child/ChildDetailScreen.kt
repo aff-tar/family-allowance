@@ -59,7 +59,9 @@ import com.familyallowance.app.ui.components.ChildAvatar
 import com.familyallowance.app.ui.components.dayShortLabel
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 enum class TxTypeFilter { ALL, DEPOSITS, SPENDS }
@@ -84,14 +86,17 @@ fun ChildDetailScreen(
     val avatar = snapshot.avatarsByChildId[child.childId]
     val isHebrew = LocalConfiguration.current.locales[0]?.language?.let { it == "iw" || it == "he" } == true
 
-    val activeTxs = remember(snapshot.transactions, child.childId) {
+    val activeTxs = remember(snapshot.transactions, child.childId, snapshot.settings.timezone) {
+        val zoneId = runCatching { ZoneId.of(snapshot.settings.timezone) }.getOrElse { ZoneId.of("Asia/Jerusalem") }
         snapshot.transactions
             .filter { !it.isDeleted && it.childId == child.childId }
             .sortedWith(
                 compareByDescending<AllowanceTransaction> { tx ->
-                    runCatching { OffsetDateTime.parse(tx.timestampIso).toInstant() }
-                        .recoverCatching { ZonedDateTime.parse(tx.timestampIso).toInstant() }
-                        .recoverCatching { Instant.parse(tx.timestampIso) }
+                    val trimmed = tx.timestampIso.trim()
+                    runCatching { OffsetDateTime.parse(trimmed).toInstant() }
+                        .recoverCatching { ZonedDateTime.parse(trimmed).toInstant() }
+                        .recoverCatching { Instant.parse(trimmed) }
+                        .recoverCatching { LocalDate.parse(trimmed).atStartOfDay(zoneId).toInstant() }
                         .getOrNull() ?: Instant.EPOCH
                 }.thenByDescending { it.timestampIso }
             )

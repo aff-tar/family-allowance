@@ -1,6 +1,7 @@
 package com.familyallowance.app.data.sheet
 
 import com.familyallowance.app.data.remote.AddSheetRequestDto
+import com.familyallowance.app.data.remote.BatchClearValuesRequestDto
 import com.familyallowance.app.data.remote.BatchUpdateSpreadsheetRequest
 import com.familyallowance.app.data.remote.BatchUpdateValuesRequestDto
 import com.familyallowance.app.data.remote.CellDataDto
@@ -189,7 +190,7 @@ class SheetInitializer(
                             mimeType = draft.avatarMimeType ?: "image/webp",
                             avatarBase64 = draft.avatarBase64!!,
                             updatedAt = nowIso,
-                            updatedBy = actorEmail.lowercase(),
+                            updatedBy = normalizedActor,
                         )
                     )
                 )
@@ -206,11 +207,11 @@ class SheetInitializer(
                     signedAmount = draft.initialBalance,
                     categoryCode = "",
                     description = "Initial balance",
-                    actorEmail = actorEmail.lowercase(),
+                    actorEmail = normalizedActor,
                     idempotencyKey = "INITIAL:$childId",
                     isDeleted = false,
                     updatedAt = nowIso,
-                    updatedBy = actorEmail.lowercase(),
+                    updatedBy = normalizedActor,
                 )
                 txRows.add(SheetMapper.toTransactionRow(tx))
             }
@@ -219,6 +220,14 @@ class SheetInitializer(
         val categoryRows = mutableListOf<List<JsonElement>>(SheetSchema.CATEGORIES_HEADERS.map { JsonPrimitive(it) })
         SheetSchema.defaultCategories(nowIso).forEach { cat ->
             categoryRows.add(SheetMapper.toCategoryRow(cat))
+        }
+
+        // Clear data tabs first so retrying after a partial failure leaves no stale rows
+        executeSheetsCall {
+            sheetsApi.batchClearValues(
+                spreadsheetId,
+                BatchClearValuesRequestDto(ranges = SheetSchema.DATA_READ_RANGES),
+            )
         }
 
         executeSheetsCall {
@@ -242,6 +251,14 @@ class SheetInitializer(
         val summaryRows = SheetSchema.buildSummaryFormulaRows().map { row ->
             row.map { JsonPrimitive(it) }
         }
+        // Clear data tabs first so retrying after a partial failure leaves no stale rows
+        executeSheetsCall {
+            sheetsApi.batchClearValues(
+                spreadsheetId,
+                BatchClearValuesRequestDto(ranges = SheetSchema.DATA_READ_RANGES),
+            )
+        }
+
         executeSheetsCall {
             sheetsApi.batchUpdateValues(
                 spreadsheetId,

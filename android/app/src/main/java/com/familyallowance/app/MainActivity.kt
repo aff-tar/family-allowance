@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,21 +100,21 @@ private fun AllowanceAppRoot(
         vm.onConsentResult(res.resultCode == Activity.RESULT_OK)
     }
 
-    var consentLaunched by rememberSaveable { mutableStateOf(false) }
+    var launchedConsentRequestId by rememberSaveable { mutableLongStateOf(-1L) }
     LaunchedEffect(uiState) {
         val state = uiState
         if (state is AppUiState.NeedsConsent) {
-            if (!consentLaunched) {
-                consentLaunched = true
+            if (launchedConsentRequestId != state.requestId) {
+                launchedConsentRequestId = state.requestId
                 runCatching {
                     consentLauncher.launch(IntentSenderRequest.Builder(state.pendingIntent.intentSender).build())
                 }.onFailure {
-                    consentLaunched = false
+                    launchedConsentRequestId = -1L
                     vm.onConsentResult(false)
                 }
             }
         } else {
-            consentLaunched = false
+            launchedConsentRequestId = -1L
         }
     }
 

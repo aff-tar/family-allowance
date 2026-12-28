@@ -48,13 +48,13 @@ for pat in "${PATTERNS[@]}"; do
   fi
 done
 
-# Check for personal /home/<name>/ paths (allow generic /home/user, /home/runner, /home/builder)
+# Check for personal /home/<name> paths (allow generic /home/user, /home/runner, /home/builder)
 while IFS= read -r match; do
-  if [[ ! "$match" =~ /home/(user|runner|builder)(/|$) ]]; then
+  if [[ ! "$match" =~ /home/(user|runner|builder)(/|$|[^a-zA-Z0-9._-]) ]]; then
     echo "FAIL: Personal home path found in tracked file: $match" >&2
     FAIL=1
   fi
-done < <(grep -rnIE '/home/[a-zA-Z0-9._-]+/' "${SCAN_FILES[@]}" 2>/dev/null || true)
+done < <(grep -rnIE '/home/[a-zA-Z0-9._-]+' "${SCAN_FILES[@]}" 2>/dev/null || true)
 
 # 3. Dynamically verify private values from local untracked .env do not leak into tracked files
 if [ -f ".env" ]; then
