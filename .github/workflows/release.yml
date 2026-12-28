@@ -96,16 +96,20 @@ jobs:
         if: always()
         run: rm -f android/release-keystore.jks
 
-      - name: Generate SHA-256 checksum
+      - name: Rename APK and generate SHA-256 checksum
         working-directory: android/app/build/outputs/apk/release
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           APK_FILE=$(ls *.apk | head -n 1)
-          sha256sum "$APK_FILE" > "$APK_FILE.sha256"
+          TARGET_APK="family-allowance-${RELEASE_TAG}.apk"
+          mv "$APK_FILE" "$TARGET_APK"
+          sha256sum "$TARGET_APK" > "$TARGET_APK.sha256"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            android/app/build/outputs/apk/release/*.apk
-            android/app/build/outputs/apk/release/*.apk.sha256
+            android/app/build/outputs/apk/release/family-allowance-*.apk
+            android/app/build/outputs/apk/release/family-allowance-*.apk.sha256
           generate_release_notes: true
