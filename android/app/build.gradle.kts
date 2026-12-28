@@ -58,6 +58,8 @@ fun escapeBuildConfigString(raw: String): String {
     val escaped = raw
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
     return "\"$escaped\""
 }
 

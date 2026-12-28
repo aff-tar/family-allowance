@@ -5,6 +5,7 @@ import com.familyallowance.app.domain.model.ChildMember
 import com.familyallowance.app.domain.model.ChildStatus
 import com.familyallowance.app.domain.model.SpendCategory
 import com.familyallowance.app.domain.model.TransactionType
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -150,5 +151,35 @@ class SheetMapperResilienceTest {
         assertEquals("2026-12", parsed[0].monthKey)
         assertFalse(SheetMapper.isValidIsoTimestamp("not-a-date"))
         assertTrue(SheetMapper.isValidIsoTimestamp("2026-12-20T12:00:00+02:00"))
+    }
+
+    @Test
+    fun healsNumericSerialMonthKeyHandlesJsonNullAndAcceptsYesInitialized() {
+        val settings = SheetMapper.parseSettings(
+            listOf(
+                listOf(JsonPrimitive("key"), JsonPrimitive("value")),
+                listOf(JsonPrimitive("initialized"), JsonPrimitive("YES")),
+            )
+        )
+        assertTrue(settings.initialized)
+
+        val rows = listOf(
+            listOf(JsonPrimitive("tx_id")),
+            listOf(
+                JsonPrimitive("ai-date"),
+                JsonPrimitive("2026-12-28T00:05:00+02:00"),
+                JsonPrimitive(46357), // Sheets auto-parsed "2026-12" into serial date
+                JsonPrimitive("c1"),
+                JsonPrimitive("AUTO_WEEKLY"),
+                JsonPrimitive(40.0),
+                JsonPrimitive(40.0),
+                JsonNull,
+                JsonNull,
+            ),
+        )
+        val parsed = SheetMapper.parseTransactions(rows, "Asia/Jerusalem")
+        assertEquals("2026-12", parsed[0].monthKey)
+        assertEquals("", parsed[0].categoryCode)
+        assertEquals("", parsed[0].description)
     }
 }

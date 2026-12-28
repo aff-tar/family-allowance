@@ -215,7 +215,11 @@ fun EditTransactionDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val parsedAmount = FormValidator.parsePositiveAmount(amountText)
-    val timestampValid = timestampIso.isBlank() || SheetMapper.isValidIsoTimestamp(timestampIso)
+    val timestampValid = if (timestampIso.isBlank()) {
+        SheetMapper.isValidIsoTimestamp(transaction.timestampIso)
+    } else {
+        SheetMapper.isValidIsoTimestamp(timestampIso)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

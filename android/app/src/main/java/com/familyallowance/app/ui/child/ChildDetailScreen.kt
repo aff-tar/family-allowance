@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,9 +114,9 @@ fun ChildDetailScreen(
         )
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var typeFilter by remember { mutableStateOf(TxTypeFilter.ALL) }
-    var monthFilter by remember { mutableStateOf<String?>(null) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var typeFilter by rememberSaveable { mutableStateOf(TxTypeFilter.ALL) }
+    var monthFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
     val filteredTxs = remember(activeTxs, typeFilter, monthFilter) {
         activeTxs.filter { tx ->

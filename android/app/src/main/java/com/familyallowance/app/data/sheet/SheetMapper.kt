@@ -11,6 +11,7 @@ import com.familyallowance.app.domain.model.ParentMember
 import com.familyallowance.app.domain.model.SpendCategory
 import com.familyallowance.app.domain.model.TransactionType
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -29,10 +30,12 @@ object SheetMapper {
 
     private val GOOGLE_SHEETS_EPOCH = LocalDate.of(1899, 12, 30)
     private val MONTH_KEY_PREFIX_REGEX = Regex("^\\d{4}-(0[1-9]|1[0-2])")
+    private val MONTH_KEY_EXACT_REGEX = Regex("^\\d{4}-(0[1-9]|1[0-2])$")
 
     fun JsonElement?.asString(): String {
+        if (this == null || this is JsonNull) return ""
         val prim = this as? JsonPrimitive ?: return ""
-        return prim.contentOrNull ?: prim.toString().removeSurrounding("\"")
+        return prim.contentOrNull.orEmpty()
     }
 
     fun JsonElement?.asBoolean(default: Boolean = false): Boolean {
@@ -79,7 +82,7 @@ object SheetMapper {
             currencyCode = kv["currency_code"]?.ifBlank { null } ?: "ILS",
             currencySymbol = kv["currency_symbol"]?.ifBlank { null } ?: "₪",
             timezone = kv["timezone"]?.ifBlank { null } ?: "Asia/Jerusalem",
-            initialized = initializedRaw == "TRUE" || initializedRaw == "1",
+            initialized = initializedRaw == "TRUE" || initializedRaw == "1" || initializedRaw == "YES",
             initializedBy = kv["initialized_by"].orEmpty(),
             initializedAt = kv["initialized_at"].orEmpty(),
             weeklyTriggerHour = kv["weekly_trigger_hour"]?.toIntOrNull() ?: 0,
@@ -234,7 +237,11 @@ object SheetMapper {
 
             val rawTimestamp = normalizeTimestamp(row.getOrNull(1), zoneId)
             val rawMonthKey = row.getOrNull(2).asString().trim()
-            val monthKey = rawMonthKey.ifEmpty { deriveMonthKey(rawTimestamp, zoneId) }
+            val monthKey = if (MONTH_KEY_EXACT_REGEX.matches(rawMonthKey)) {
+                rawMonthKey
+            } else {
+                deriveMonthKey(rawTimestamp, zoneId)
+            }
 
             val type = TransactionType.fromWire(row.getOrNull(4).asString())
             val rawAmount = row.getOrNull(5).asBigDecimalOrNull()

@@ -97,20 +97,21 @@ class AllowanceViewModel(
     fun signIn(activity: Activity) {
         viewModelScope.launch {
             _uiState.value = AppUiState.Loading()
-            runCatching { authManager.signInWithGoogle(activity) }
-                .onSuccess { user ->
-                    sessionStore.saveUser(user.email, user.displayName)
-                    val sheetId = sessionStore.getSession().spreadsheetId
-                    if (sheetId.isBlank()) {
-                        _uiState.value = AppUiState.NeedsSheetLink
-                    } else {
-                        authorizeAndLoad(user.email, user.displayName, sheetId)
-                    }
+            try {
+                val user = authManager.signInWithGoogle(activity)
+                sessionStore.saveUser(user.email, user.displayName)
+                val sheetId = sessionStore.getSession().spreadsheetId
+                if (sheetId.isBlank()) {
+                    _uiState.value = AppUiState.NeedsSheetLink
+                } else {
+                    authorizeAndLoad(user.email, user.displayName, sheetId)
                 }
-                .onFailure { err ->
-                    _uiState.value = AppUiState.NeedsSignIn
-                    _snackbarMessage.value = err.message ?: "Sign-in failed"
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                _uiState.value = AppUiState.NeedsSignIn
+                _snackbarMessage.value = err.message ?: "Sign-in failed"
+            }
         }
     }
 
@@ -118,7 +119,11 @@ class AllowanceViewModel(
         val session = sessionStore.getSession()
         if (!granted) {
             pendingCreateSheetAfterConsent = false
-            _uiState.value = AppUiState.NeedsSignIn
+            _uiState.value = if (session.email.isNotBlank() && session.spreadsheetId.isBlank()) {
+                AppUiState.NeedsSheetLink
+            } else {
+                AppUiState.NeedsSignIn
+            }
             _snackbarMessage.value = "Google Sheets permission is required"
             return
         }

@@ -251,14 +251,6 @@ class SheetInitializer(
         val summaryRows = SheetSchema.buildSummaryFormulaRows().map { row ->
             row.map { JsonPrimitive(it) }
         }
-        // Clear data tabs first so retrying after a partial failure leaves no stale rows
-        executeSheetsCall {
-            sheetsApi.batchClearValues(
-                spreadsheetId,
-                BatchClearValuesRequestDto(ranges = SheetSchema.DATA_READ_RANGES),
-            )
-        }
-
         executeSheetsCall {
             sheetsApi.batchUpdateValues(
                 spreadsheetId,

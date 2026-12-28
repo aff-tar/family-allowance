@@ -199,8 +199,9 @@ describe('WeeklyAllowance.gs', () => {
     });
     globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => fakeSs };
 
-    const deleteTrigger = vi.fn();
-    const create = vi.fn();
+    const callOrder = [];
+    const deleteTrigger = vi.fn(() => callOrder.push('delete'));
+    const create = vi.fn(() => callOrder.push('create'));
     const inTimezone = vi.fn(() => ({ create }));
     const atHour = vi.fn(() => ({ inTimezone }));
     const everyDays = vi.fn(() => ({ atHour }));
@@ -217,6 +218,7 @@ describe('WeeklyAllowance.gs', () => {
 
     const res = script.installDailyTrigger();
     expect(deleteTrigger).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['create', 'delete']);
     expect(everyDays).toHaveBeenCalledWith(1);
     expect(atHour).toHaveBeenCalledWith(0);
     expect(inTimezone).toHaveBeenCalledWith('Asia/Jerusalem');
@@ -285,7 +287,9 @@ describe('WeeklyAllowance.gs', () => {
     const res = script.runWeeklyAllowances();
     expect(res.appendedCount).toBe(1);
     expect(appendRow).toHaveBeenCalledTimes(1);
-    expect(appendRow.mock.calls[0][0]).toHaveLength(14);
+    const appendedRow = appendRow.mock.calls[0][0];
+    expect(appendedRow).toHaveLength(14);
+    expect(appendedRow[2]).toBe("'2026-12"); // apostrophe prevents Sheets date auto-conversion
 
     vi.useRealTimers();
   });

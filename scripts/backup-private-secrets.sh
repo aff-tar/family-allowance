@@ -20,7 +20,7 @@ fi
 REMOTE_NAME="${REMOTE%%:*}:"
 case "$ACTION" in
   push)
-    if ! rclone listremotes --long 2>/dev/null | grep -qE "^${REMOTE_NAME}[[:space:]]+crypt"; then
+    if ! rclone listremotes --long 2>/dev/null | awk -v r="$REMOTE_NAME" '$1 == r && $2 == "crypt" { found=1 } END { exit !found }'; then
       if [ "${ALLOW_PLAINTEXT_BACKUP:-0}" != "1" ]; then
         echo "ERROR: '$REMOTE' is not an rclone crypt remote." >&2
         echo "Use an encrypted remote, or set ALLOW_PLAINTEXT_BACKUP=1 after verifying the folder is private." >&2

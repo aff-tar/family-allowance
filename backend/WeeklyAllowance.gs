@@ -252,13 +252,22 @@ function runWeeklyAllowances() {
     }
 
     if (result.rowsToAppend.length > 0) {
+      // Prefix month_key ("YYYY-MM") with an apostrophe so Sheets USER_ENTERED stores literal text
+      // instead of auto-converting it into a Date serial number.
+      const sheetRows = result.rowsToAppend.map(function (row) {
+        const copy = row.slice();
+        if (typeof copy[2] === 'string' && /^\d{4}-\d{2}$/.test(copy[2])) {
+          copy[2] = "'" + copy[2];
+        }
+        return copy;
+      });
       if (typeof txSheet.appendRow === 'function') {
-        for (let i = 0; i < result.rowsToAppend.length; i++) {
-          txSheet.appendRow(result.rowsToAppend[i]);
+        for (let i = 0; i < sheetRows.length; i++) {
+          txSheet.appendRow(sheetRows[i]);
         }
       } else {
         const startRow = txSheet.getLastRow() + 1;
-        const neededRows = startRow + result.rowsToAppend.length - 1;
+        const neededRows = startRow + sheetRows.length - 1;
         if (typeof txSheet.getMaxRows === 'function' && typeof txSheet.insertRowsAfter === 'function') {
           const maxRows = txSheet.getMaxRows();
           if (neededRows > maxRows) {
@@ -266,8 +275,8 @@ function runWeeklyAllowances() {
           }
         }
         txSheet
-          .getRange(startRow, 1, result.rowsToAppend.length, TX_COL_COUNT)
-          .setValues(result.rowsToAppend);
+          .getRange(startRow, 1, sheetRows.length, TX_COL_COUNT)
+          .setValues(sheetRows);
       }
     }
 
@@ -334,18 +343,24 @@ function installDailyTrigger() {
       : DEFAULT_TRIGGER_HOUR;
 
   const existing = ScriptApp.getProjectTriggers();
+  const toDelete = [];
   for (let i = 0; i < existing.length; i++) {
     if (existing[i].getHandlerFunction() === 'runWeeklyAllowances') {
-      ScriptApp.deleteTrigger(existing[i]);
+      toDelete.push(existing[i]);
     }
   }
 
+  // Create replacement trigger FIRST so an invalid timezone never leaves zero active triggers
   ScriptApp.newTrigger('runWeeklyAllowances')
     .timeBased()
     .everyDays(1)
     .atHour(triggerHour)
     .inTimezone(timezone)
     .create();
+
+  for (let j = 0; j < toDelete.length; j++) {
+    ScriptApp.deleteTrigger(toDelete[j]);
+  }
 
   Logger.log('Installed daily trigger for runWeeklyAllowances at hour ' + triggerHour + ' (' + timezone + ').');
   if (triggerHour === 0) {
