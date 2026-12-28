@@ -163,7 +163,7 @@ fun ChildDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ChildAvatar(name = child.name, avatar = avatar, size = 56.dp)
+                            ChildAvatar(name = child.name, avatar = avatar, size = 76.dp)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(child.name, style = MaterialTheme.typography.titleLarge)

@@ -14,6 +14,7 @@ import com.familyallowance.app.domain.model.SpendCategory
 import com.familyallowance.app.domain.model.TransactionType
 import com.familyallowance.app.domain.model.UserRole
 import com.familyallowance.app.ui.child.ChildDetailScreen
+import com.familyallowance.app.ui.dashboard.ParentDashboardScreen
 import com.familyallowance.app.ui.theme.FamilyAllowanceTheme
 import com.familyallowance.app.ui.transactions.AddSpendDialog
 import org.junit.Rule
@@ -111,5 +112,43 @@ class ComposeUiSmokeTest {
         composeRule.onNodeWithText(
             "Heads up: this spend will bring Child 1's balance to \u2066-₪12.50\u2069 (negative)."
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun parentDashboardHidesFamilyTotalAndShowsAllChildrenWithActions() {
+        val child2 = child1.copy(childId = "c2", name = "Child 2", email = "child2@example.com")
+        val snapshot = FamilySnapshot(
+            spreadsheetId = "sheet1",
+            settings = FamilySettings(currencyCode = "ILS", currencySymbol = "₪", initialized = true),
+            parents = emptyList(),
+            children = listOf(child1, child2),
+            avatarsByChildId = emptyMap(),
+            categories = emptyList(),
+            transactions = emptyList(),
+            balancesByChildId = mapOf("c1" to BigDecimal("226.60"), "c2" to BigDecimal("365.66")),
+            role = UserRole.Parent,
+        )
+
+        composeRule.setContent {
+            FamilyAllowanceTheme {
+                ParentDashboardScreen(
+                    snapshot = snapshot,
+                    showArchived = false,
+                    isRefreshing = false,
+                    onRefresh = {},
+                    onToggleShowArchived = {},
+                    onOpenChild = {},
+                    onQuickDeposit = {},
+                    onQuickSpend = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Total Family Balance").assertDoesNotExist()
+        composeRule.onNodeWithText("Child 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Child 2").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Deposit")[0].assertIsDisplayed()
+        composeRule.onAllNodesWithText("Spend")[0].assertIsDisplayed()
     }
 }

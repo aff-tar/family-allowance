@@ -45,7 +45,6 @@
     <string name="continue_to_dashboard">Continue to Dashboard</string>
 
     <string name="dashboard_title">Family Allowance</string>
-    <string name="total_family_balance">Total Family Balance</string>
     <string name="deposit_action">Deposit</string>
     <string name="spend_action">Spend</string>
     <string name="show_archived">Show archived children</string>
