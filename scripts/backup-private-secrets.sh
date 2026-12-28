@@ -41,6 +41,7 @@ case "$ACTION" in
     fi
     ;;
   pull)
+    umask 077
     rclone copyto "$REMOTE/.env" "$ROOT_DIR/.env" && chmod 600 "$ROOT_DIR/.env"
     echo "Restored .env (chmod 600)"
     if rclone lsf "$REMOTE/release-keystore.jks" >/dev/null 2>&1; then

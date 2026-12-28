@@ -14,7 +14,7 @@ object FormValidator {
 
     private val THOUSANDS_COMMA_REGEX = Regex("^\\d{1,3}(,\\d{3})+$")
 
-    private fun normalizeNumericInput(raw: String): String {
+    internal fun normalizeNumericInput(raw: String): String {
         val trimmed = raw.trim().replace(" ", "").replace("\u00A0", "")
         if (trimmed.isEmpty()) return ""
         val hasComma = ',' in trimmed

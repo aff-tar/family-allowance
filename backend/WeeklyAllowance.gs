@@ -258,31 +258,11 @@ function runWeeklyAllowances() {
     }
 
     if (result.rowsToAppend.length > 0) {
-      // Prefix month_key ("YYYY-MM") with an apostrophe so Sheets USER_ENTERED stores literal text
-      // instead of auto-converting it into a Date serial number.
-      const sheetRows = result.rowsToAppend.map(function (row) {
-        const copy = row.slice();
-        if (typeof copy[2] === 'string' && /^\d{4}-\d{2}$/.test(copy[2])) {
-          copy[2] = "'" + copy[2];
-        }
-        return copy;
-      });
-      if (typeof txSheet.appendRow === 'function') {
-        for (let i = 0; i < sheetRows.length; i++) {
-          txSheet.appendRow(sheetRows[i]);
-        }
-      } else {
-        const startRow = txSheet.getLastRow() + 1;
-        const neededRows = startRow + sheetRows.length - 1;
-        if (typeof txSheet.getMaxRows === 'function' && typeof txSheet.insertRowsAfter === 'function') {
-          const maxRows = txSheet.getMaxRows();
-          if (neededRows > maxRows) {
-            txSheet.insertRowsAfter(maxRows, neededRows - maxRows);
-          }
-        }
-        txSheet
-          .getRange(startRow, 1, sheetRows.length, TX_COL_COUNT)
-          .setValues(sheetRows);
+      for (let i = 0; i < result.rowsToAppend.length; i++) {
+        appendTransactionRowToSheet(txSheet, result.rowsToAppend[i]);
+      }
+      if (typeof SpreadsheetApp.flush === 'function') {
+        SpreadsheetApp.flush();
       }
     }
 
@@ -381,7 +361,9 @@ function installDailyTrigger() {
  */
 function parsePositiveAmount(raw) {
   if (typeof raw === 'number') {
-    return Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) / 100 : null;
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    const rounded = Math.round(raw * 100) / 100;
+    return rounded > 0 ? rounded : null;
   }
   if (raw === null || raw === undefined) return null;
   let cleaned = String(raw).trim().replace(/[\s\u00A0]/g, '');
@@ -402,7 +384,21 @@ function parsePositiveAmount(raw) {
     }
   }
   const num = Number(cleaned);
-  return Number.isFinite(num) && num > 0 ? Math.round(num * 100) / 100 : null;
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const rounded = Math.round(num * 100) / 100;
+  return rounded > 0 ? rounded : null;
+}
+
+/**
+ * Escapes strings before writing with Apps Script USER_ENTERED semantics so
+ * formula characters (=, +, -, @, tab, CR) cannot execute as live formulas.
+ */
+function escapeSheetText(value) {
+  if (typeof value !== 'string') return value;
+  if (/^[=+\-@\t\r]/.test(value)) {
+    return "'" + value;
+  }
+  return value;
 }
 
 /**
@@ -454,6 +450,7 @@ function evaluateQuickEntry(settingsMap, childRows, categoryRows, formValues, no
   }
 
   let categoryCode = '';
+  let fallbackDesc = '';
   if (txType === 'SPEND') {
     const rawCat = formValues && formValues.categoryInput !== undefined && formValues.categoryInput !== null
       ? String(formValues.categoryInput).trim()
@@ -465,6 +462,8 @@ function evaluateQuickEntry(settingsMap, childRows, categoryRows, formValues, no
       let foundCode = null;
       for (let i = 1; i < (categoryRows || []).length; i++) {
         const cRow = categoryRows[i];
+        const isActive = cRow[4] === undefined || cRow[4] === '' ? true : parseBoolean(cRow[4]);
+        if (!isActive) continue;
         const code = cRow[1] !== undefined && cRow[1] !== null ? String(cRow[1]).trim().toLowerCase() : '';
         const labelEn = cRow[2] !== undefined && cRow[2] !== null ? String(cRow[2]).trim().toLowerCase() : '';
         const labelHe = cRow[3] !== undefined && cRow[3] !== null ? String(cRow[3]).trim().toLowerCase() : '';
@@ -473,13 +472,19 @@ function evaluateQuickEntry(settingsMap, childRows, categoryRows, formValues, no
           break;
         }
       }
-      categoryCode = foundCode || 'custom';
+      if (foundCode) {
+        categoryCode = foundCode;
+      } else {
+        categoryCode = 'custom';
+        fallbackDesc = rawCat;
+      }
     }
   }
 
-  const description = formValues && formValues.descriptionInput !== undefined && formValues.descriptionInput !== null
+  const rawDescription = formValues && formValues.descriptionInput !== undefined && formValues.descriptionInput !== null
     ? String(formValues.descriptionInput).trim()
     : '';
+  const description = rawDescription || fallbackDesc;
 
   const timezone = settingsMap.timezone ? String(settingsMap.timezone).trim() : DEFAULT_TIMEZONE;
   const currencySymbol = settingsMap.currency_symbol ? String(settingsMap.currency_symbol).trim() : '₪';
@@ -512,10 +517,12 @@ function evaluateQuickEntry(settingsMap, childRows, categoryRows, formValues, no
 }
 
 function appendTransactionRowToSheet(txSheet, row) {
-  const copy = row.slice();
-  if (typeof copy[2] === 'string' && /^\d{4}-\d{2}$/.test(copy[2])) {
-    copy[2] = "'" + copy[2];
-  }
+  const copy = row.map(function (cell, idx) {
+    if (idx === 2 && typeof cell === 'string' && /^\d{4}-\d{2}$/.test(cell)) {
+      return "'" + cell;
+    }
+    return escapeSheetText(cell);
+  });
   if (typeof txSheet.appendRow === 'function') {
     txSheet.appendRow(copy);
   } else {
@@ -535,16 +542,17 @@ function appendTransactionRowToSheet(txSheet, row) {
  * Reads QuickEntry!B2:B6, validates, appends a 14-column row to Transactions,
  * clears Amount & Description, unchecks Submit (B7), and writes status to B8.
  */
-function submitQuickEntry(e) {
+function submitQuickEntry(e, requireChecked) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
+  let quickSheet = null;
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (!ss) {
       Logger.log('No active spreadsheet bound to this Apps Script project.');
       return { ok: false, error: 'No active spreadsheet.' };
     }
-    const quickSheet = ss.getSheetByName(SHEET_QUICK_ENTRY);
+    quickSheet = ss.getSheetByName(SHEET_QUICK_ENTRY);
     const settingsSheet = ss.getSheetByName(SHEET_SETTINGS);
     const childrenSheet = ss.getSheetByName(SHEET_CHILDREN);
     const categoriesSheet = ss.getSheetByName(SHEET_CATEGORIES);
@@ -553,6 +561,11 @@ function submitQuickEntry(e) {
     if (!quickSheet || !settingsSheet || !childrenSheet || !txSheet) {
       Logger.log('QuickEntry submit skipped: missing required tab.');
       return { ok: false, error: 'Missing required tab.' };
+    }
+
+    // Re-check B7 inside the lock so queued duplicate triggers (mobile lag / dual owners) exit cleanly
+    if (requireChecked && !parseBoolean(quickSheet.getRange('B7').getValue())) {
+      return null;
     }
 
     const values = quickSheet.getRange('B2:B6').getValues();
@@ -584,6 +597,7 @@ function submitQuickEntry(e) {
     if (!res.ok) {
       quickSheet.getRange('B7').setValue(false);
       quickSheet.getRange('B8').setValue('Error: ' + res.error);
+      if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
       return res;
     }
 
@@ -592,7 +606,21 @@ function submitQuickEntry(e) {
     quickSheet.getRange('B6').clearContent();
     quickSheet.getRange('B7').setValue(false);
     quickSheet.getRange('B8').setValue(res.summaryText);
+    if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
     return res;
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    Logger.log('QuickEntry submit error: ' + msg);
+    if (quickSheet) {
+      try {
+        quickSheet.getRange('B7').setValue(false);
+        quickSheet.getRange('B8').setValue('Error: ' + msg);
+        if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+      } catch (_inner) {
+        // Ignore secondary error reporting failure
+      }
+    }
+    return { ok: false, error: msg };
   } finally {
     lock.releaseLock();
   }
@@ -606,12 +634,15 @@ function onQuickEntryEdit(e) {
   if (!e || !e.range) return null;
   const sheet = e.range.getSheet();
   if (!sheet || sheet.getName() !== SHEET_QUICK_ENTRY) return null;
+  if (typeof e.range.getNumRows === 'function' && (e.range.getNumRows() !== 1 || e.range.getNumColumns() !== 1)) {
+    return null;
+  }
   if (e.range.getRow() !== QUICK_ENTRY_SUBMIT_ROW || e.range.getColumn() !== QUICK_ENTRY_SUBMIT_COL) {
     return null;
   }
   const checked = parseBoolean(e.value !== undefined ? e.value : e.range.getValue());
   if (!checked) return null;
-  return submitQuickEntry(e);
+  return submitQuickEntry(e, true);
 }
 
 /**
@@ -640,27 +671,41 @@ function setupQuickEntryTab() {
   }
 
   let quickSheet = ss.getSheetByName(SHEET_QUICK_ENTRY);
-  if (!quickSheet) {
+  const isNew = !quickSheet;
+  if (isNew) {
     quickSheet = ss.insertSheet(SHEET_QUICK_ENTRY);
   }
 
-  const labels = [
-    ['Family Allowance — Quick Entry', ''],
-    ['Child', ''],
-    ['Type', 'SPEND'],
-    ['Amount', ''],
-    ['Category (Spend)', ''],
-    ['Description', ''],
-    ['Submit', false],
-    ['Status', 'Ready'],
+  const labelRows = [
+    ['Family Allowance — Quick Entry'],
+    ['Child'],
+    ['Type'],
+    ['Amount'],
+    ['Category (Spend)'],
+    ['Description'],
+    ['Submit'],
+    ['Status'],
   ];
-  quickSheet.getRange('A1:B8').setValues(labels);
+  quickSheet.getRange('A1:A8').setValues(labelRows);
+  if (isNew) {
+    quickSheet.getRange('B2:B8').setValues([
+      [''],
+      ['SPEND'],
+      [''],
+      [''],
+      [''],
+      [false],
+      ['Ready'],
+    ]);
+  }
   quickSheet.getRange('A1:B1').setFontWeight('bold');
   quickSheet.getRange('A2:A8').setFontWeight('bold');
   quickSheet.getRange('B7').insertCheckboxes();
   quickSheet.getRange('B7').setValue(false);
 
-  // Hidden helper columns feed live dropdowns for active children and active categories
+  // Clear helper range first so stale values never cause a FILTER #REF! spill error
+  const helperClear = quickSheet.getRange('D2:E50');
+  if (typeof helperClear.clearContent === 'function') helperClear.clearContent();
   quickSheet.getRange('D1:E2').setValues([
     ['_active_children', '_active_categories'],
     [
@@ -715,6 +760,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getDatePartsInTimezone,
     parseBoolean,
     parsePositiveAmount,
+    escapeSheetText,
     readSettingsMap,
     buildExistingIdempotencyKeys,
     evaluateWeeklyDeposits,

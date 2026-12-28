@@ -10,6 +10,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -124,7 +125,8 @@ private fun AllowanceAppRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(outerPadding),
+                .padding(outerPadding)
+                .consumeWindowInsets(outerPadding),
         ) {
             when (val state = uiState) {
                 is AppUiState.Loading, is AppUiState.NeedsConsent -> {
@@ -152,6 +154,7 @@ private fun AllowanceAppRoot(
                         spreadsheetId = state.spreadsheetId,
                         signedInEmail = state.email,
                         signedInName = state.displayName,
+                        isInitializing = state.isInitializing,
                         onInitialize = { vm.completeInitialization(it) },
                         onChangeSheet = { vm.changeLinkedSheet() },
                         onSignOut = { vm.signOut() },

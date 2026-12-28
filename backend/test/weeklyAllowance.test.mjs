@@ -408,8 +408,8 @@ describe('WeeklyAllowance.gs', () => {
 
   it('onQuickEntryEdit ignores unrelated edits and submits when B7 is checked', () => {
     const cellValues = {
-      'B2:B6': [['Child One'], ['SPEND'], [30], ['Cash'], ['Pizza']],
-      B7: false,
+      'B2:B6': [['Child One'], ['SPEND'], [30], ['Cash'], ['=SUM(1,2)']],
+      B7: true,
       B8: '',
     };
     const clearContentB4 = vi.fn();
@@ -418,6 +418,7 @@ describe('WeeklyAllowance.gs', () => {
       getName: () => 'QuickEntry',
       getRange: (a1) => ({
         getValues: () => cellValues[a1],
+        getValue: () => cellValues[a1],
         setValue: (v) => { cellValues[a1] = v; },
         clearContent: () => {
           if (a1 === 'B4') clearContentB4();
@@ -426,42 +427,111 @@ describe('WeeklyAllowance.gs', () => {
       }),
     };
     const appendRow = vi.fn();
+    const flush = vi.fn();
     const txSheet = { getDataRange: () => ({ getValues: () => [['tx_id']] }), appendRow };
     const fakeSs = {
       getSheetByName: (name) => {
         if (name === 'QuickEntry') return quickSheet;
         if (name === 'Settings') return makeSheet([['key', 'value'], ['initialized', true], ['timezone', 'Asia/Jerusalem'], ['currency_symbol', '₪']]);
         if (name === 'Children') return makeSheet([['child_id', 'name', 'e', 'wa', 'wd', 'we', 'ha', 'status'], ['c1', 'Child One', '', 50, 7, true, false, 'active']]);
-        if (name === 'Categories') return makeSheet([['id', 'code', 'en', 'he'], ['cat1', 'cash', 'Cash', 'מזומן']]);
+        if (name === 'Categories') return makeSheet([['id', 'code', 'en', 'he', 'is_active'], ['cat1', 'cash', 'Cash', 'מזומן', true]]);
         if (name === 'Transactions') return txSheet;
         return null;
       },
     };
-    globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => fakeSs };
+    globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => fakeSs, flush };
     globalThis.LockService = { getScriptLock: () => ({ waitLock: vi.fn(), releaseLock: vi.fn() }) };
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-28T17:15:00Z'));
 
-    // Unrelated edit / uncheck -> ignored
+    // Unrelated edit / multi-cell drag / uncheck -> ignored
     expect(script.onQuickEntryEdit({ range: { getSheet: () => ({ getName: () => 'Transactions' }), getRow: () => 7, getColumn: () => 2 }, value: 'TRUE' })).toBeNull();
+    expect(script.onQuickEntryEdit({ range: { getSheet: () => quickSheet, getNumRows: () => 2, getNumColumns: () => 1, getRow: () => 7, getColumn: () => 2 }, value: 'TRUE' })).toBeNull();
     expect(script.onQuickEntryEdit({ range: { getSheet: () => quickSheet, getRow: () => 7, getColumn: () => 2 }, value: 'FALSE' })).toBeNull();
     expect(appendRow).not.toHaveBeenCalled();
 
-    // Check B7 -> appends row, clears B4 & B6, resets B7, sets B8 status
+    // Check B7 -> appends row with formula-escaped description, clears B4 & B6, resets B7, sets B8 status, flushes
     const res = script.onQuickEntryEdit({
-      range: { getSheet: () => quickSheet, getRow: () => 7, getColumn: () => 2, getValue: () => true },
+      range: { getSheet: () => quickSheet, getNumRows: () => 1, getNumColumns: () => 1, getRow: () => 7, getColumn: () => 2, getValue: () => true },
       value: 'TRUE',
       user: { getEmail: () => 'parent@example.com' },
     });
     expect(res.ok).toBe(true);
     expect(appendRow).toHaveBeenCalledTimes(1);
     expect(appendRow.mock.calls[0][0][2]).toBe("'2026-12");
+    expect(appendRow.mock.calls[0][0][8]).toBe("'=SUM(1,2)"); // formula injection neutralized
     expect(clearContentB4).toHaveBeenCalledTimes(1);
     expect(clearContentB6).toHaveBeenCalledTimes(1);
     expect(cellValues.B7).toBe(false);
     expect(cellValues.B8).toContain('✓ Recorded -₪30.00');
+    expect(flush).toHaveBeenCalled();
+
+    // Queued duplicate trigger sees B7 is now false inside lock -> exits cleanly without overwriting B8!
+    const dup = script.onQuickEntryEdit({
+      range: { getSheet: () => quickSheet, getNumRows: () => 1, getNumColumns: () => 1, getRow: () => 7, getColumn: () => 2, getValue: () => true },
+      value: 'TRUE',
+    });
+    expect(dup).toBeNull();
+    expect(appendRow).toHaveBeenCalledTimes(1);
+    expect(cellValues.B8).toContain('✓ Recorded -₪30.00');
 
     vi.useRealTimers();
+  });
+
+  it('rejects sub-cent amounts rounding to zero and skips inactive categories in QuickEntry', () => {
+    expect(script.parsePositiveAmount(0.004)).toBeNull();
+    expect(script.parsePositiveAmount('0.004')).toBeNull();
+    expect(script.parsePositiveAmount(0.005)).toBe(0.01);
+    expect(script.escapeSheetText('=IMPORTXML("x","y")')).toBe("'=IMPORTXML(\"x\",\"y\")");
+    expect(script.escapeSheetText('+2 bonus')).toBe("'+2 bonus");
+    expect(script.escapeSheetText('Pizza')).toBe('Pizza');
+
+    const res = script.evaluateQuickEntry(
+      { initialized: true, timezone: 'Asia/Jerusalem', currency_symbol: '₪' },
+      [['child_id', 'name', 'e', 'wa', 'wd', 'we', 'ha', 'status'], ['c1', 'Child One', '', 50, 7, true, false, 'active']],
+      [['id', 'code', 'en', 'he', 'is_active'], ['cat1', 'old_cat', 'Toys', 'צעצועים', false]],
+      { childInput: 'Child One', typeInput: 'SPEND', amountInput: 10, categoryInput: 'Toys', descriptionInput: '' },
+      new Date('2026-12-28T17:15:00Z'),
+      'p@example.com',
+      () => 'id-1'
+    );
+    expect(res.ok).toBe(true);
+    expect(res.row[7]).toBe('custom');
+    expect(res.row[8]).toBe('Toys'); // preserved since description was blank
+  });
+
+  it('submitQuickEntry resets B7 and writes error to B8 when append throws', () => {
+    const cellValues = {
+      'B2:B6': [['Child One'], ['SPEND'], [15], ['Cash'], ['Test']],
+      B7: true,
+      B8: 'Old status',
+    };
+    const quickSheet = {
+      getName: () => 'QuickEntry',
+      getRange: (a1) => ({
+        getValues: () => cellValues[a1],
+        getValue: () => cellValues[a1],
+        setValue: (v) => { cellValues[a1] = v; },
+        clearContent: vi.fn(),
+      }),
+    };
+    const fakeSs = {
+      getSheetByName: (name) => {
+        if (name === 'QuickEntry') return quickSheet;
+        if (name === 'Settings') return makeSheet([['key', 'value'], ['initialized', true], ['timezone', 'Asia/Jerusalem']]);
+        if (name === 'Children') return makeSheet([['child_id', 'name', 'e', 'wa', 'wd', 'we', 'ha', 'status'], ['c1', 'Child One', '', 50, 7, true, false, 'active']]);
+        if (name === 'Categories') return makeSheet([['id', 'code', 'en', 'he', 'is_active']]);
+        if (name === 'Transactions') return { appendRow: () => { throw new Error('Quota exceeded'); } };
+        return null;
+      },
+    };
+    globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => fakeSs, flush: vi.fn() };
+    globalThis.LockService = { getScriptLock: () => ({ waitLock: vi.fn(), releaseLock: vi.fn() }) };
+
+    const res = script.submitQuickEntry(null, true);
+    expect(res.ok).toBe(false);
+    expect(cellValues.B7).toBe(false);
+    expect(cellValues.B8).toContain('Quota exceeded');
   });
 
   it('setupQuickEntryTab creates tab, hides helper cols, and installs trigger before deleting duplicates', () => {

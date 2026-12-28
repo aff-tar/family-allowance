@@ -40,7 +40,12 @@ sealed interface AppUiState {
     data object NeedsSheetLink : AppUiState
     data class NeedsConsent(val pendingIntent: PendingIntent, val requestId: Long) : AppUiState
     data class Loading(val message: String = "") : AppUiState
-    data class NeedsInitialization(val spreadsheetId: String, val email: String, val displayName: String) : AppUiState
+    data class NeedsInitialization(
+        val spreadsheetId: String,
+        val email: String,
+        val displayName: String,
+        val isInitializing: Boolean = false,
+    ) : AppUiState
     data class AccessDenied(val email: String, val spreadsheetId: String, val details: String? = null) : AppUiState
     data class Ready(val snapshot: FamilySnapshot, val signedInEmail: String) : AppUiState
 }
@@ -205,7 +210,12 @@ class AllowanceViewModel(
         if (session.email.isBlank() || sheetId.isBlank()) return
         val gen = cancelActiveSessionWork()
         activeLoadJob = viewModelScope.launch {
-            _uiState.value = AppUiState.Loading()
+            _uiState.value = AppUiState.NeedsInitialization(
+                spreadsheetId = sheetId,
+                email = session.email,
+                displayName = session.displayName,
+                isInitializing = true,
+            )
             try {
                 repository.initializeSpreadsheet(sheetId, session.email, input)
                 if (gen != sessionGeneration.get()) return@launch
@@ -221,7 +231,12 @@ class AllowanceViewModel(
                 _uiState.value = AppUiState.AccessDenied(spreadsheetId = sheetId, email = session.email, details = e.message)
             } catch (e: Exception) {
                 if (gen != sessionGeneration.get()) return@launch
-                _uiState.value = AppUiState.NeedsInitialization(sheetId, session.email, session.displayName)
+                _uiState.value = AppUiState.NeedsInitialization(
+                    spreadsheetId = sheetId,
+                    email = session.email,
+                    displayName = session.displayName,
+                    isInitializing = false,
+                )
                 _snackbarMessage.value = e.message ?: "Initialization failed"
             }
         }

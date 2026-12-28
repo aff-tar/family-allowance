@@ -10,6 +10,7 @@ import com.familyallowance.app.domain.model.MemberStatus
 import com.familyallowance.app.domain.model.ParentMember
 import com.familyallowance.app.domain.model.SpendCategory
 import com.familyallowance.app.domain.model.TransactionType
+import com.familyallowance.app.domain.usecase.FormValidator
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,9 +58,10 @@ object SheetMapper {
 
     fun JsonElement?.asBigDecimalOrNull(): BigDecimal? {
         val prim = this as? JsonPrimitive ?: return null
-        val text = prim.contentOrNull?.trim()?.replace(",", "") ?: return null
-        if (text.isEmpty()) return null
-        return text.toBigDecimalOrNull()
+        val raw = prim.contentOrNull ?: return null
+        val normalized = FormValidator.normalizeNumericInput(raw)
+        if (normalized.isEmpty()) return null
+        return normalized.toBigDecimalOrNull()
     }
 
     fun parseSettings(rows: List<List<JsonElement>>): FamilySettings {

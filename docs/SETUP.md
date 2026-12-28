@@ -47,7 +47,7 @@ The automatic weekly deposit runs via a minimal **bound** Google Apps Script (no
 1. Open your family Google Sheet in a desktop browser and go to **Extensions -> Apps Script**.
 2. Replace the default `Code.gs` contents with [`backend/WeeklyAllowance.gs`](../backend/WeeklyAllowance.gs) and save.
 3. Optional: enable **Project Settings -> Show "appsscript.json" manifest file in editor** and replace it with [`backend/appsscript.json`](../backend/appsscript.json).
-4. In the Apps Script editor toolbar:
+4. In the Apps Script editor toolbar (**only one parent/owner** should install the triggers so duplicate triggers do not fire on the same edit or day; spreadsheets using `Summary` / `QuickEntry` formulas should use a comma-argument locale such as `en_US`, `en_GB`, or `he_IL`):
    - Select **`runManualDryCheck`** and click **Run** to authorize the script and verify candidate children in the execution log (no rows written).
    - Select **`installDailyTrigger`** and click **Run** once. This creates a single daily time-driven trigger at `weekly_trigger_hour` (default `0`, i.e., `00:00` in your family timezone, Sunday `weekly_day = 7`). Note: Apps Script `atHour(0)` triggers can jitter near midnight; if Sunday deposits ever drift across midnight, set `weekly_trigger_hour` to `1` in `Settings` and re-run `installDailyTrigger()`.
    - Optional (**easy manual entry inside Google Sheets**): select **`setupQuickEntryTab`** and click **Run** once. This creates/formats the **`QuickEntry`** tab (live Child & Category dropdowns, Type, Amount, Description, and a **Submit** checkbox at `B7`) and installs the `onQuickEntryEdit` trigger so you can record spends/deposits from desktop or the Google Sheets mobile app without touching the 14-column `Transactions` tab.

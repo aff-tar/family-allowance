@@ -222,11 +222,15 @@ class SheetInitializer(
             categoryRows.add(SheetMapper.toCategoryRow(cat))
         }
 
-        // Clear data tabs first so retrying after a partial failure leaves no stale rows
+        // Clear all tabs first so retrying after a partial failure leaves no stale rows
+        val clearRanges = SheetSchema.DATA_READ_RANGES + listOf(
+            "${SheetSchema.TAB_SUMMARY}!A1:E51",
+            "${SheetSchema.TAB_QUICK_ENTRY}!A1:E50",
+        )
         executeSheetsCall {
             sheetsApi.batchClearValues(
                 spreadsheetId,
-                BatchClearValuesRequestDto(ranges = SheetSchema.DATA_READ_RANGES),
+                BatchClearValuesRequestDto(ranges = clearRanges),
             )
         }
 

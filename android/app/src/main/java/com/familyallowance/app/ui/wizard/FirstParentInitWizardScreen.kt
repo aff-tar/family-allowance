@@ -89,6 +89,7 @@ fun FirstParentInitWizardScreen(
     spreadsheetId: String,
     signedInEmail: String,
     signedInName: String,
+    isInitializing: Boolean = false,
     onInitialize: (WizardInitInput) -> Unit,
     onChangeSheet: () -> Unit = {},
     onSignOut: () -> Unit = {},
@@ -377,7 +378,9 @@ fun FirstParentInitWizardScreen(
                     Spacer(modifier = Modifier.width(1.dp))
                 }
                 if (step < 4) {
-                    Button(onClick = {
+                    Button(
+                        enabled = !isInitializing,
+                        onClick = {
                         val error = when (step) {
                             1 -> {
                                 val tzOk = runCatching { ZoneId.of(timezone.trim()) }.isSuccess
@@ -426,7 +429,9 @@ fun FirstParentInitWizardScreen(
                         Text(stringResource(R.string.next))
                     }
                 } else {
-                    Button(onClick = {
+                    Button(
+                        enabled = !isInitializing,
+                        onClick = {
                         val validParents = parentDrafts
                             .filter { it.email.isNotBlank() && FormValidator.isValidEmail(it.email) }
                             .map {
@@ -465,7 +470,10 @@ fun FirstParentInitWizardScreen(
                             )
                         )
                     }) {
-                        Text(stringResource(R.string.initialize_sheet_btn))
+                        Text(
+                            if (isInitializing) "${stringResource(R.string.initialize_sheet_btn)}…"
+                            else stringResource(R.string.initialize_sheet_btn)
+                        )
                     }
                 }
             }

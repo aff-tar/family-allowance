@@ -181,5 +181,21 @@ class SheetMapperResilienceTest {
         assertEquals("2026-12", parsed[0].monthKey)
         assertEquals("", parsed[0].categoryCode)
         assertEquals("", parsed[0].description)
+
+        val decimalCommaRows = listOf(
+            listOf(JsonPrimitive("tx_id")),
+            listOf(
+                JsonPrimitive("manual-comma"),
+                JsonPrimitive("2026-12-28T10:00:00+02:00"),
+                JsonPrimitive("2026-12"),
+                JsonPrimitive("c1"),
+                JsonPrimitive("SPEND"),
+                JsonPrimitive("25,50"),
+                JsonPrimitive(""),
+            ),
+        )
+        val commaParsed = SheetMapper.parseTransactions(decimalCommaRows, "Asia/Jerusalem")
+        assertEquals(BigDecimal("25.50"), commaParsed[0].amount)
+        assertEquals(BigDecimal("-25.50"), commaParsed[0].signedAmount)
     }
 }
