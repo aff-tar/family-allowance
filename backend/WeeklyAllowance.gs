@@ -12,7 +12,13 @@
 
 const SHEET_SETTINGS = 'Settings';
 const SHEET_CHILDREN = 'Children';
+const SHEET_CATEGORIES = 'Categories';
 const SHEET_TRANSACTIONS = 'Transactions';
+const SHEET_QUICK_ENTRY = 'QuickEntry';
+
+const QUICK_ENTRY_SUBMIT_ROW = 7;
+const QUICK_ENTRY_SUBMIT_COL = 2; // B7
+const QUICK_ENTRY_ACTOR_FALLBACK = 'sheet-quick-entry@parent';
 
 const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
 const DEFAULT_TRIGGER_HOUR = 0; // 00:00
@@ -369,16 +375,356 @@ function installDailyTrigger() {
   return { triggerHour: triggerHour, timezone: timezone };
 }
 
+/**
+ * Parses a positive amount from numeric or string input (handles thousands separators
+ * such as "1,000" or "1,250.50" as well as decimal commas like "25,50").
+ */
+function parsePositiveAmount(raw) {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) / 100 : null;
+  }
+  if (raw === null || raw === undefined) return null;
+  let cleaned = String(raw).trim().replace(/[\s\u00A0]/g, '');
+  if (!cleaned) return null;
+  const hasComma = cleaned.indexOf(',') !== -1;
+  const hasDot = cleaned.indexOf('.') !== -1;
+  if (hasComma && hasDot) {
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      cleaned = cleaned.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    if (/^\d{1,3}(,\d{3})+$/.test(cleaned)) {
+      cleaned = cleaned.replace(/,/g, '');
+    } else {
+      cleaned = cleaned.replace(',', '.');
+    }
+  }
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num > 0 ? Math.round(num * 100) / 100 : null;
+}
+
+/**
+ * Pure validator/builder for the QuickEntry tab.
+ * Resolves child name/ID and category code/EN/HE labels into a 14-column Transactions row.
+ */
+function evaluateQuickEntry(settingsMap, childRows, categoryRows, formValues, now, actorEmail, uuidFn) {
+  if (!parseBoolean(settingsMap.initialized)) {
+    return { ok: false, error: 'Sheet is not initialized (Settings.initialized != TRUE).' };
+  }
+
+  const childInput = formValues && formValues.childInput !== undefined && formValues.childInput !== null
+    ? String(formValues.childInput).trim()
+    : '';
+  if (!childInput) {
+    return { ok: false, error: 'Please select a child.' };
+  }
+
+  const childLower = childInput.toLowerCase();
+  let matchedChild = null;
+  for (let i = 1; i < childRows.length; i++) {
+    const row = childRows[i];
+    const id = row[0] !== undefined && row[0] !== null ? String(row[0]).trim() : '';
+    const name = row[1] !== undefined && row[1] !== null ? String(row[1]).trim() : '';
+    const status = row[7] ? String(row[7]).trim().toLowerCase() : 'active';
+    if (!id || status !== 'active') continue;
+    if (id === childInput || name.toLowerCase() === childLower) {
+      matchedChild = { childId: id, name: name || id };
+      break;
+    }
+  }
+  if (!matchedChild) {
+    return { ok: false, error: 'Active child not found: ' + childInput };
+  }
+
+  const rawType = formValues && formValues.typeInput ? String(formValues.typeInput).trim().toUpperCase() : '';
+  let txType = '';
+  if (rawType === 'SPEND' || rawType === 'EXPENSE' || rawType === 'DEBIT') {
+    txType = 'SPEND';
+  } else if (rawType === 'DEPOSIT' || rawType === 'CREDIT') {
+    txType = 'DEPOSIT';
+  } else {
+    return { ok: false, error: 'Type must be SPEND or DEPOSIT.' };
+  }
+
+  const amount = parsePositiveAmount(formValues ? formValues.amountInput : null);
+  if (amount === null) {
+    return { ok: false, error: 'Enter a positive amount.' };
+  }
+
+  let categoryCode = '';
+  if (txType === 'SPEND') {
+    const rawCat = formValues && formValues.categoryInput !== undefined && formValues.categoryInput !== null
+      ? String(formValues.categoryInput).trim()
+      : '';
+    if (!rawCat || rawCat.toLowerCase() === 'custom' || rawCat === 'מותאם אישית') {
+      categoryCode = 'custom';
+    } else {
+      const catLower = rawCat.toLowerCase();
+      let foundCode = null;
+      for (let i = 1; i < (categoryRows || []).length; i++) {
+        const cRow = categoryRows[i];
+        const code = cRow[1] !== undefined && cRow[1] !== null ? String(cRow[1]).trim().toLowerCase() : '';
+        const labelEn = cRow[2] !== undefined && cRow[2] !== null ? String(cRow[2]).trim().toLowerCase() : '';
+        const labelHe = cRow[3] !== undefined && cRow[3] !== null ? String(cRow[3]).trim().toLowerCase() : '';
+        if (code && (code === catLower || labelEn === catLower || labelHe === catLower)) {
+          foundCode = code;
+          break;
+        }
+      }
+      categoryCode = foundCode || 'custom';
+    }
+  }
+
+  const description = formValues && formValues.descriptionInput !== undefined && formValues.descriptionInput !== null
+    ? String(formValues.descriptionInput).trim()
+    : '';
+
+  const timezone = settingsMap.timezone ? String(settingsMap.timezone).trim() : DEFAULT_TIMEZONE;
+  const currencySymbol = settingsMap.currency_symbol ? String(settingsMap.currency_symbol).trim() : '₪';
+  const dateParts = getDatePartsInTimezone(now || new Date(), timezone);
+  const nextUuid = uuidFn || function () { return Utilities.getUuid(); };
+  const actor = actorEmail ? String(actorEmail).trim().toLowerCase() : QUICK_ENTRY_ACTOR_FALLBACK;
+  const signedAmount = txType === 'SPEND' ? -amount : amount;
+
+  const row = [
+    nextUuid(),
+    dateParts.isoTimestamp,
+    dateParts.monthKey,
+    matchedChild.childId,
+    txType,
+    amount,
+    signedAmount,
+    categoryCode,
+    description,
+    actor,
+    '',
+    false,
+    dateParts.isoTimestamp,
+    actor,
+  ];
+
+  const signStr = txType === 'SPEND' ? '-' : '+';
+  const timeShort = dateParts.isoTimestamp.slice(0, 16).replace('T', ' ');
+  const summaryText = '✓ Recorded ' + signStr + currencySymbol + amount.toFixed(2) + ' for ' + matchedChild.name + ' (' + timeShort + ')';
+  return { ok: true, row: row, summaryText: summaryText };
+}
+
+function appendTransactionRowToSheet(txSheet, row) {
+  const copy = row.slice();
+  if (typeof copy[2] === 'string' && /^\d{4}-\d{2}$/.test(copy[2])) {
+    copy[2] = "'" + copy[2];
+  }
+  if (typeof txSheet.appendRow === 'function') {
+    txSheet.appendRow(copy);
+  } else {
+    const startRow = txSheet.getLastRow() + 1;
+    const neededRows = startRow;
+    if (typeof txSheet.getMaxRows === 'function' && typeof txSheet.insertRowsAfter === 'function') {
+      const maxRows = txSheet.getMaxRows();
+      if (neededRows > maxRows) {
+        txSheet.insertRowsAfter(maxRows, neededRows - maxRows);
+      }
+    }
+    txSheet.getRange(startRow, 1, 1, TX_COL_COUNT).setValues([copy]);
+  }
+}
+
+/**
+ * Reads QuickEntry!B2:B6, validates, appends a 14-column row to Transactions,
+ * clears Amount & Description, unchecks Submit (B7), and writes status to B8.
+ */
+function submitQuickEntry(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) {
+      Logger.log('No active spreadsheet bound to this Apps Script project.');
+      return { ok: false, error: 'No active spreadsheet.' };
+    }
+    const quickSheet = ss.getSheetByName(SHEET_QUICK_ENTRY);
+    const settingsSheet = ss.getSheetByName(SHEET_SETTINGS);
+    const childrenSheet = ss.getSheetByName(SHEET_CHILDREN);
+    const categoriesSheet = ss.getSheetByName(SHEET_CATEGORIES);
+    const txSheet = ss.getSheetByName(SHEET_TRANSACTIONS);
+
+    if (!quickSheet || !settingsSheet || !childrenSheet || !txSheet) {
+      Logger.log('QuickEntry submit skipped: missing required tab.');
+      return { ok: false, error: 'Missing required tab.' };
+    }
+
+    const values = quickSheet.getRange('B2:B6').getValues();
+    const formValues = {
+      childInput: values[0][0],
+      typeInput: values[1][0],
+      amountInput: values[2][0],
+      categoryInput: values[3][0],
+      descriptionInput: values[4][0],
+    };
+
+    let actorEmail = '';
+    try {
+      if (e && e.user && typeof e.user.getEmail === 'function') {
+        actorEmail = e.user.getEmail() || '';
+      }
+      if (!actorEmail && typeof Session !== 'undefined' && Session.getActiveUser) {
+        actorEmail = Session.getActiveUser().getEmail() || '';
+      }
+    } catch (_err) {
+      actorEmail = '';
+    }
+
+    const settingsMap = readSettingsMap(settingsSheet.getDataRange().getValues());
+    const childRows = childrenSheet.getDataRange().getValues();
+    const categoryRows = categoriesSheet ? categoriesSheet.getDataRange().getValues() : [];
+
+    const res = evaluateQuickEntry(settingsMap, childRows, categoryRows, formValues, new Date(), actorEmail);
+    if (!res.ok) {
+      quickSheet.getRange('B7').setValue(false);
+      quickSheet.getRange('B8').setValue('Error: ' + res.error);
+      return res;
+    }
+
+    appendTransactionRowToSheet(txSheet, res.row);
+    quickSheet.getRange('B4').clearContent();
+    quickSheet.getRange('B6').clearContent();
+    quickSheet.getRange('B7').setValue(false);
+    quickSheet.getRange('B8').setValue(res.summaryText);
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Installable onEdit trigger handler for the QuickEntry Submit checkbox (B7).
+ * Works on both desktop web and the Google Sheets mobile app.
+ */
+function onQuickEntryEdit(e) {
+  if (!e || !e.range) return null;
+  const sheet = e.range.getSheet();
+  if (!sheet || sheet.getName() !== SHEET_QUICK_ENTRY) return null;
+  if (e.range.getRow() !== QUICK_ENTRY_SUBMIT_ROW || e.range.getColumn() !== QUICK_ENTRY_SUBMIT_COL) {
+    return null;
+  }
+  const checked = parseBoolean(e.value !== undefined ? e.value : e.range.getValue());
+  if (!checked) return null;
+  return submitQuickEntry(e);
+}
+
+/**
+ * Adds a desktop menu in Google Sheets for quick recording and one-click setup.
+ */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('Family Allowance')
+      .addItem('Record Quick Entry', 'submitQuickEntry')
+      .addItem('Setup QuickEntry Tab & Trigger', 'setupQuickEntryTab')
+      .addToUi();
+  } catch (_err) {
+    // Ignore when executed outside spreadsheet UI context
+  }
+}
+
+/**
+ * Creates/formats the QuickEntry tab with live dropdowns, Submit checkbox (B7),
+ * and installs a single installable onEdit trigger for `onQuickEntryEdit`.
+ */
+function setupQuickEntryTab() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error('No active spreadsheet bound to this Apps Script project. Open Extensions -> Apps Script from your Sheet.');
+  }
+
+  let quickSheet = ss.getSheetByName(SHEET_QUICK_ENTRY);
+  if (!quickSheet) {
+    quickSheet = ss.insertSheet(SHEET_QUICK_ENTRY);
+  }
+
+  const labels = [
+    ['Family Allowance — Quick Entry', ''],
+    ['Child', ''],
+    ['Type', 'SPEND'],
+    ['Amount', ''],
+    ['Category (Spend)', ''],
+    ['Description', ''],
+    ['Submit', false],
+    ['Status', 'Ready'],
+  ];
+  quickSheet.getRange('A1:B8').setValues(labels);
+  quickSheet.getRange('A1:B1').setFontWeight('bold');
+  quickSheet.getRange('A2:A8').setFontWeight('bold');
+  quickSheet.getRange('B7').insertCheckboxes();
+  quickSheet.getRange('B7').setValue(false);
+
+  // Hidden helper columns feed live dropdowns for active children and active categories
+  quickSheet.getRange('D1:E2').setValues([
+    ['_active_children', '_active_categories'],
+    [
+      '=IFERROR(FILTER(Children!B2:B, Children!H2:H="active"), "")',
+      '=IFERROR({FILTER(Categories!C2:C, Categories!E2:E=TRUE); "Custom"}, "Custom")',
+    ],
+  ]);
+  quickSheet.hideColumns(4, 2);
+
+  const childRule = SpreadsheetApp.newDataValidation()
+    .requireValueInRange(quickSheet.getRange('D2:D50'), true)
+    .setAllowInvalid(false)
+    .build();
+  const typeRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(['SPEND', 'DEPOSIT'], true)
+    .setAllowInvalid(false)
+    .build();
+  const catRule = SpreadsheetApp.newDataValidation()
+    .requireValueInRange(quickSheet.getRange('E2:E50'), true)
+    .setAllowInvalid(true)
+    .build();
+
+  quickSheet.getRange('B2').setDataValidation(childRule);
+  quickSheet.getRange('B3').setDataValidation(typeRule);
+  quickSheet.getRange('B5').setDataValidation(catRule);
+
+  // Create new installable onEdit trigger FIRST, then remove duplicates
+  const existing = ScriptApp.getProjectTriggers();
+  const toDelete = [];
+  for (let i = 0; i < existing.length; i++) {
+    if (existing[i].getHandlerFunction() === 'onQuickEntryEdit') {
+      toDelete.push(existing[i]);
+    }
+  }
+
+  ScriptApp.newTrigger('onQuickEntryEdit')
+    .forSpreadsheet(ss)
+    .onEdit()
+    .create();
+
+  for (let j = 0; j < toDelete.length; j++) {
+    ScriptApp.deleteTrigger(toDelete[j]);
+  }
+
+  Logger.log('QuickEntry tab and onQuickEntryEdit trigger configured.');
+  return { tab: SHEET_QUICK_ENTRY, triggerInstalled: true };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     computeIsoWeekKey,
     getDatePartsInTimezone,
     parseBoolean,
+    parsePositiveAmount,
     readSettingsMap,
     buildExistingIdempotencyKeys,
     evaluateWeeklyDeposits,
+    evaluateQuickEntry,
     runWeeklyAllowances,
     runManualDryCheck,
     installDailyTrigger,
+    submitQuickEntry,
+    onQuickEntryEdit,
+    setupQuickEntryTab,
+    onOpen,
   };
 }

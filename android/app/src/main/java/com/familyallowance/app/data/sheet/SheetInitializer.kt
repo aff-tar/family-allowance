@@ -247,8 +247,11 @@ class SheetInitializer(
             )
         }
 
-        // Summary tab uses USER_ENTERED for Google Sheets formulas
+        // Summary and QuickEntry tabs use USER_ENTERED for Google Sheets formulas
         val summaryRows = SheetSchema.buildSummaryFormulaRows().map { row ->
+            row.map { JsonPrimitive(it) }
+        }
+        val quickEntryRows = SheetSchema.buildQuickEntryRows().map { row ->
             row.map { JsonPrimitive(it) }
         }
         executeSheetsCall {
@@ -258,6 +261,7 @@ class SheetInitializer(
                     valueInputOption = "USER_ENTERED",
                     data = listOf(
                         ValueRangeDto(range = "${SheetSchema.TAB_SUMMARY}!A1", values = summaryRows),
+                        ValueRangeDto(range = "${SheetSchema.TAB_QUICK_ENTRY}!A1", values = quickEntryRows),
                     ),
                 ),
             )

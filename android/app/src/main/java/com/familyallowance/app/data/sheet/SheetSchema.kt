@@ -11,6 +11,7 @@ object SheetSchema {
     const val TAB_CATEGORIES = "Categories"
     const val TAB_TRANSACTIONS = "Transactions"
     const val TAB_SUMMARY = "Summary"
+    const val TAB_QUICK_ENTRY = "QuickEntry"
 
     val ALL_TAB_NAMES = listOf(
         TAB_SETTINGS,
@@ -20,6 +21,7 @@ object SheetSchema {
         TAB_CATEGORIES,
         TAB_TRANSACTIONS,
         TAB_SUMMARY,
+        TAB_QUICK_ENTRY,
     )
 
     val DATA_READ_RANGES = listOf(
@@ -91,4 +93,25 @@ object SheetSchema {
         }
         return rows
     }
+
+    /**
+     * Starter layout for the QuickEntry tab (pairs with WeeklyAllowance.gs setupQuickEntryTab()
+     * for dropdown validations, checkbox formatting, and the Submit trigger).
+     */
+    fun buildQuickEntryRows(): List<List<String>> = listOf(
+        listOf("Family Allowance — Quick Entry", "", "", "_active_children", "_active_categories"),
+        listOf(
+            "Child",
+            "",
+            "",
+            "=IFERROR(FILTER($TAB_CHILDREN!B2:B, $TAB_CHILDREN!H2:H=\"active\"), \"\")",
+            "=IFERROR({FILTER($TAB_CATEGORIES!C2:C, $TAB_CATEGORIES!E2:E=TRUE); \"Custom\"}, \"Custom\")",
+        ),
+        listOf("Type", "SPEND"),
+        listOf("Amount", ""),
+        listOf("Category (Spend)", ""),
+        listOf("Description", ""),
+        listOf("Submit", "FALSE"),
+        listOf("Status", "Run setupQuickEntryTab() in Extensions -> Apps Script to enable Submit checkbox."),
+    )
 }

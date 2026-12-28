@@ -335,4 +335,175 @@ describe('WeeklyAllowance.gs', () => {
 
     vi.useRealTimers();
   });
+
+  it('evaluateQuickEntry resolves active child, localized categories, commas, and validates inputs', () => {
+    const settings = { initialized: true, timezone: 'Asia/Jerusalem', currency_symbol: '₪' };
+    const childrenRows = [
+      ['child_id', 'name', 'email', 'weekly_amount', 'weekly_day', 'weekly_enabled', 'has_avatar', 'status'],
+      ['c1', 'Child One', '', 50, 7, true, false, 'active'],
+      ['c2', 'Archived Kid', '', 20, 7, false, false, 'archived'],
+    ];
+    const categoryRows = [
+      ['category_id', 'code', 'label_en', 'label_he', 'is_active', 'sort_order', 'updated_at'],
+      ['cat1', 'cash', 'Cash', 'מזומן', true, 1, ''],
+      ['cat2', 'digital_goods', 'Digital Goods', 'מוצרים דיגיטליים', true, 2, ''],
+    ];
+    const now = new Date('2026-12-28T17:15:00Z');
+    const uuid = () => 'qe-uuid';
+
+    const spendRes = script.evaluateQuickEntry(
+      settings,
+      childrenRows,
+      categoryRows,
+      { childInput: 'child one', typeInput: 'SPEND', amountInput: '25,50', categoryInput: 'מזומן', descriptionInput: 'Snack' },
+      now,
+      'parent@example.com',
+      uuid
+    );
+    expect(spendRes.ok).toBe(true);
+    expect(spendRes.row).toHaveLength(14);
+    expect(spendRes.row[3]).toBe('c1');
+    expect(spendRes.row[4]).toBe('SPEND');
+    expect(spendRes.row[5]).toBe(25.5);
+    expect(spendRes.row[6]).toBe(-25.5);
+    expect(spendRes.row[7]).toBe('cash');
+    expect(spendRes.summaryText).toContain('✓ Recorded -₪25.50 for Child One');
+
+    const depositRes = script.evaluateQuickEntry(
+      settings,
+      childrenRows,
+      categoryRows,
+      { childInput: 'c1', typeInput: 'deposit', amountInput: '1,000', categoryInput: 'Cash', descriptionInput: 'Gift' },
+      now,
+      'parent@example.com',
+      uuid
+    );
+    expect(depositRes.ok).toBe(true);
+    expect(depositRes.row[4]).toBe('DEPOSIT');
+    expect(depositRes.row[5]).toBe(1000);
+    expect(depositRes.row[6]).toBe(1000);
+    expect(depositRes.row[7]).toBe('');
+
+    const archErr = script.evaluateQuickEntry(
+      settings, childrenRows, categoryRows,
+      { childInput: 'Archived Kid', typeInput: 'SPEND', amountInput: '10' },
+      now, '', uuid
+    );
+    expect(archErr.ok).toBe(false);
+
+    const zeroErr = script.evaluateQuickEntry(
+      settings, childrenRows, categoryRows,
+      { childInput: 'Child One', typeInput: 'SPEND', amountInput: '0' },
+      now, '', uuid
+    );
+    expect(zeroErr.ok).toBe(false);
+
+    const uninitErr = script.evaluateQuickEntry(
+      { initialized: false }, childrenRows, categoryRows,
+      { childInput: 'Child One', typeInput: 'SPEND', amountInput: '10' },
+      now, '', uuid
+    );
+    expect(uninitErr.ok).toBe(false);
+  });
+
+  it('onQuickEntryEdit ignores unrelated edits and submits when B7 is checked', () => {
+    const cellValues = {
+      'B2:B6': [['Child One'], ['SPEND'], [30], ['Cash'], ['Pizza']],
+      B7: false,
+      B8: '',
+    };
+    const clearContentB4 = vi.fn();
+    const clearContentB6 = vi.fn();
+    const quickSheet = {
+      getName: () => 'QuickEntry',
+      getRange: (a1) => ({
+        getValues: () => cellValues[a1],
+        setValue: (v) => { cellValues[a1] = v; },
+        clearContent: () => {
+          if (a1 === 'B4') clearContentB4();
+          if (a1 === 'B6') clearContentB6();
+        },
+      }),
+    };
+    const appendRow = vi.fn();
+    const txSheet = { getDataRange: () => ({ getValues: () => [['tx_id']] }), appendRow };
+    const fakeSs = {
+      getSheetByName: (name) => {
+        if (name === 'QuickEntry') return quickSheet;
+        if (name === 'Settings') return makeSheet([['key', 'value'], ['initialized', true], ['timezone', 'Asia/Jerusalem'], ['currency_symbol', '₪']]);
+        if (name === 'Children') return makeSheet([['child_id', 'name', 'e', 'wa', 'wd', 'we', 'ha', 'status'], ['c1', 'Child One', '', 50, 7, true, false, 'active']]);
+        if (name === 'Categories') return makeSheet([['id', 'code', 'en', 'he'], ['cat1', 'cash', 'Cash', 'מזומן']]);
+        if (name === 'Transactions') return txSheet;
+        return null;
+      },
+    };
+    globalThis.SpreadsheetApp = { getActiveSpreadsheet: () => fakeSs };
+    globalThis.LockService = { getScriptLock: () => ({ waitLock: vi.fn(), releaseLock: vi.fn() }) };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T17:15:00Z'));
+
+    // Unrelated edit / uncheck -> ignored
+    expect(script.onQuickEntryEdit({ range: { getSheet: () => ({ getName: () => 'Transactions' }), getRow: () => 7, getColumn: () => 2 }, value: 'TRUE' })).toBeNull();
+    expect(script.onQuickEntryEdit({ range: { getSheet: () => quickSheet, getRow: () => 7, getColumn: () => 2 }, value: 'FALSE' })).toBeNull();
+    expect(appendRow).not.toHaveBeenCalled();
+
+    // Check B7 -> appends row, clears B4 & B6, resets B7, sets B8 status
+    const res = script.onQuickEntryEdit({
+      range: { getSheet: () => quickSheet, getRow: () => 7, getColumn: () => 2, getValue: () => true },
+      value: 'TRUE',
+      user: { getEmail: () => 'parent@example.com' },
+    });
+    expect(res.ok).toBe(true);
+    expect(appendRow).toHaveBeenCalledTimes(1);
+    expect(appendRow.mock.calls[0][0][2]).toBe("'2026-12");
+    expect(clearContentB4).toHaveBeenCalledTimes(1);
+    expect(clearContentB6).toHaveBeenCalledTimes(1);
+    expect(cellValues.B7).toBe(false);
+    expect(cellValues.B8).toContain('✓ Recorded -₪30.00');
+
+    vi.useRealTimers();
+  });
+
+  it('setupQuickEntryTab creates tab, hides helper cols, and installs trigger before deleting duplicates', () => {
+    const hideColumns = vi.fn();
+    const insertCheckboxes = vi.fn();
+    const quickSheet = {
+      getRange: () => ({
+        setValues: vi.fn(),
+        setFontWeight: vi.fn(),
+        insertCheckboxes,
+        setValue: vi.fn(),
+        setDataValidation: vi.fn(),
+      }),
+      hideColumns,
+    };
+    const insertSheet = vi.fn(() => quickSheet);
+    const fakeSs = { getSheetByName: () => null, insertSheet };
+
+    const callOrder = [];
+    const deleteTrigger = vi.fn(() => callOrder.push('delete'));
+    const create = vi.fn(() => callOrder.push('create'));
+    const onEdit = vi.fn(() => ({ create }));
+    const forSpreadsheet = vi.fn(() => ({ onEdit }));
+
+    globalThis.SpreadsheetApp = {
+      getActiveSpreadsheet: () => fakeSs,
+      newDataValidation: () => ({
+        requireValueInRange: () => ({ setAllowInvalid: () => ({ build: () => ({}) }) }),
+        requireValueInList: () => ({ setAllowInvalid: () => ({ build: () => ({}) }) }),
+      }),
+    };
+    globalThis.ScriptApp = {
+      getProjectTriggers: () => [{ getHandlerFunction: () => 'onQuickEntryEdit' }],
+      deleteTrigger,
+      newTrigger: vi.fn(() => ({ forSpreadsheet })),
+    };
+
+    const res = script.setupQuickEntryTab();
+    expect(res).toEqual({ tab: 'QuickEntry', triggerInstalled: true });
+    expect(insertSheet).toHaveBeenCalledWith('QuickEntry');
+    expect(hideColumns).toHaveBeenCalledWith(4, 2);
+    expect(insertCheckboxes).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['create', 'delete']);
+  });
 });

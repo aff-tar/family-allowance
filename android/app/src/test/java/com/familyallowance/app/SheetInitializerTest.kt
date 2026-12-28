@@ -51,7 +51,8 @@ class SheetInitializerTest {
               {"properties":{"sheetId":4,"title":"Avatars"}},
               {"properties":{"sheetId":5,"title":"Categories"}},
               {"properties":{"sheetId":6,"title":"Transactions"}},
-              {"properties":{"sheetId":7,"title":"Summary"}}
+              {"properties":{"sheetId":7,"title":"Summary"}},
+              {"properties":{"sheetId":8,"title":"QuickEntry"}}
             ]}
         """.trimIndent()
 
@@ -85,7 +86,7 @@ class SheetInitializerTest {
         assertEquals("batchClear must be called exactly once", 1, clearIndices.size)
 
         val dataWriteIdx = paths.indexOfFirst { (p, b) -> p.contains("values:batchUpdate") && b.contains("\"RAW\"") }
-        val summaryWriteIdx = paths.indexOfFirst { (p, b) -> p.contains("values:batchUpdate") && b.contains("\"USER_ENTERED\"") }
+        val summaryWriteIdx = paths.indexOfFirst { (p, b) -> p.contains("values:batchUpdate") && b.contains("\"USER_ENTERED\"") && b.contains("QuickEntry!A1") }
         val initFlipIdx = paths.indexOfFirst { (p, _) -> p.contains("Settings!A6:D6") }
 
         assertTrue("batchClear must run BEFORE data write", clearIndices[0] < dataWriteIdx)
